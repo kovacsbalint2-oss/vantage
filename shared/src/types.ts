@@ -22,7 +22,8 @@ export interface Card extends Rec {
   outcome?: string; // moments/improvements: "What do we achieve?"
   expedited?: boolean;
   review?: { flagged: boolean; reason?: string; by?: string; at?: string };
-  jira?: { key: string; syncedAt?: string };
+  /** Jira link: base = what both sides agreed at the last sync; links = prerequisite keys already linked as “Blocks”; conflict = both sides changed the title */
+  jira?: { key: string; syncedAt?: string; base?: { title: string; cat: string }; links?: string[]; conflict?: { vantage: string; jira: string; at: string } };
   ai?: string[]; // fields filled by AI, awaiting review (e.g. 'spec.goal')
   aiPrev?: Record<string, unknown>; // value before the AI change, restored by “Discard”
   order?: number;

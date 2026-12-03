@@ -13,6 +13,7 @@ This is the TypeScript client–server version (Node + React). It is built in ph
 | 3 | AI through the server (capability writer, splitter, legal assessment, per-field change, decision preparation and roadmap update proposals, PI input scope, marketable moments, dependency finder, AI guidelines with team feedback); PI scope export (Confluence, Word, PDF); executive HTML export behind an integrity check; Jira export and import; What’s new and Help | **done** |
 | 4 | External dependencies with exposure and timing conflicts; mockup generator with an attachable design system; one-pager (rules or AI) with box template; new concept from a text; capabilities derived from a goal; agent spec export; off-strategy exceptions | **done** |
 | 5 | Workspace JSON export and checked import (snapshot first, undoable); concept HTML export (single or all) | **done** |
+| 6 | Jira two-way sync: prerequisites as “Blocks” links, status from Jira, three-way title merge with conflicts a person resolves, optional automatic sync | **done** |
 
 ## Run
 
@@ -39,6 +40,8 @@ AI runs on the server only, for admins. Every answer is a proposal a person revi
 | `AI_SCRIPT` | with `AI_PROVIDER=mock`: a JSON file of fixed replies per task (see `demo/ai-script.json`), for demos and recordings |
 | `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | key, model (default `claude-sonnet-5-5`), endpoint for the OpenAI-compatible provider |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT`, `JIRA_ISSUE_TYPE` | Jira Cloud connection; without them the Jira tools say Jira is not configured |
+| `JIRA_SYNC_MINUTES` | sync both ways every n minutes (0 or empty: only on demand) |
+| `JIRA_LINK_TYPE` | issue link type for prerequisites (default `Blocks`) |
 
 Tested with the mock provider and a fake Jira server only; check a real model and a real Jira project before relying on them.
 
@@ -73,6 +76,7 @@ node tests/e2e/phase2.mjs http://localhost:8080  # concepts, decisions, proposal
 node tests/e2e/phase3.mjs http://localhost:8080  # AI features, PI scope, guidelines, admin tools (also AI_PROVIDER=mock)
 node tests/e2e/phase4.mjs http://localhost:8080  # external dependencies, mockups, one-pager, concept from text, derive
 node tests/e2e/phase5.mjs http://localhost:8080  # JSON export/import, concept HTML export
+node tests/e2e/jira.mjs   http://localhost:8080  # Jira sync against tools/fake-jira.mjs (see the file header)
 ```
 
 ## Contributing

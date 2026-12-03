@@ -6,6 +6,7 @@ import { confirmLeave, openModal, setDirty, toast, write } from '../ui';
 import { ReasonForm, moveCard } from './Roadmap';
 import { AiFieldBtn, AiMarks, CardAi } from './CardAi';
 import { AgentSpecBtn, ExtForCard, OffStrategy } from './Phase4';
+import { JiraConflicts } from './Phase3';
 
 /* drawer state: which card is open */
 let openId: string | null = null; let focusTitle = false; const ls = new Set<() => void>(); let v = 0;
@@ -49,7 +50,7 @@ export function CardDrawer() {
     <div className="dhead"><span className="kick">{moment ? 'Marketable moment' : c.kind === 'improvement' ? 'Service improvement' : 'Capability'}</span><button type="button" className="x" onClick={() => openCard(null)} aria-label="Close">✕</button></div>
     <h2 id="cd-title-h" className="vh">{c.title}</h2>
     <Field id="cd-title" label="Title" value={c.title} ro={ro} onSave={val => save({ title: val as string })} />
-    <div className="vrow"><CardAi c={c} /><span className="sp" />{c.jira?.key && <span className="jkey" title={c.jira.syncedAt ? `Last export ${c.jira.syncedAt.slice(0, 16).replace('T', ' ')}` : undefined}>Jira {c.jira.key}</span>}<AgentSpecBtn c={c} /></div><AiMarks c={c} />
+    <div className="vrow"><CardAi c={c} /><span className="sp" />{c.jira?.key && <span className="jkey" title={c.jira.syncedAt ? `Last export ${c.jira.syncedAt.slice(0, 16).replace('T', ' ')}` : undefined}>Jira {c.jira.key}</span>}<AgentSpecBtn c={c} /></div><AiMarks c={c} /><JiraConflicts only={c.id} />
     <div className="row">
       <label className="field">Quarter<select value={c.q} disabled={ro} onChange={e => moveCard(c, e.target.value, c.lanes)}>{quarters.map(q => <option key={q} value={q}>{qLabel(q)}</option>)}</select></label>
       {!moment && <label className="field">Status<select value={c.status} disabled={ro} onChange={async e => { const s = e.target.value as Card['status']; if (s === 'blocked') { const r = await openModal<string>(close => <ReasonForm title="Why is it blocked?" onDone={close} />); if (r) save({ status: s, blockedReason: r }, r); } else save({ status: s }); }}>{STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}

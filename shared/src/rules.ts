@@ -70,3 +70,12 @@ export function extConflict(x: ExtDep, cards: Map<string, Card> | Card[]): { due
   const open = extItems(x, cards).filter(c => c.status !== 'done' && isQ(c.q)).sort((a, b) => qIdx(a.q) - qIdx(b.q)); const c = open[0]; if (!c) return null;
   const start = qStartMonth(c.q); return due > start ? { due, start, card: c } : null;
 }
+
+/** three-way decision for a field kept on both sides (Vantage and Jira) since the last agreed value */
+export function syncField(base: string | undefined, local: string, remote: string): { action: 'none' | 'push' | 'take' | 'conflict'; value?: string } {
+  if (local === remote) return { action: 'none' };
+  if (base === undefined) return { action: 'conflict' }; // never synced with a base: a person decides once
+  if (remote === base) return { action: 'push', value: local };
+  if (local === base) return { action: 'take', value: remote };
+  return { action: 'conflict' };
+}

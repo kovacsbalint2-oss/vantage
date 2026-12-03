@@ -10,12 +10,12 @@ import { seed } from './seed.js';
 import { buildTask, callModel, ensureSkills, improvePrompt, parseJson, type AiCfg } from './ai.js';
 import { conceptHtml, executiveHtml, integrity, integrityCsv } from './export.js';
 import { FORMAT, checkImport } from './portability.js';
-import { jiraExport, jiraImport, jiraOn, type JiraCfg } from './jira.js';
+import { jiraExport, jiraOn, jiraResolve, jiraSync, startJiraSync, type JiraCfg } from './jira.js';
 import { piDraft } from './pi.js';
 import { AI_TASKS, cleanScreens, isQ, type AiTask, type Card, type Feedback, type ProposalItem, type Skill } from '@vantage/shared';
 
 export const VERSION = '0.1.0';
-export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean; ai?: AiCfg; jira?: JiraCfg }
+export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean; ai?: AiCfg; jira?: JiraCfg; jiraSyncMinutes?: number }
 
 export async function build(cfg: Cfg) {
   const store = new Store(cfg.dataDir);
@@ -69,7 +69,10 @@ export async function build(cfg: Cfg) {
     rep.header('content-type', 'text/html; charset=utf-8').header('content-disposition', `attachment; filename="executive-overview-${new Date().toISOString().slice(0, 10)}.html"`); return executiveHtml(store); });
   /* Jira */
   app.post('/api/jira/export', async r => { const by = writer(r, true); const q = String((r.body as { q?: string })?.q || ''); if (!isQ(q)) throw new WriteError(400, 'quarter like 27Q1'); return jiraExport(jc, store, q, by); });
-  app.post('/api/jira/import', async r => jiraImport(jc, store, writer(r, true)));
+  app.post('/api/jira/import', async r => jiraSync(jc, store, writer(r, true)));
+  app.post('/api/jira/sync', async r => jiraSync(jc, store, writer(r, true)));
+  app.post('/api/jira/resolve', async r => { const by = writer(r, true); const b = (r.body || {}) as { cardId?: string; keep?: string }; if (b.keep !== 'vantage' && b.keep !== 'jira') throw new WriteError(400, 'keep must be vantage or jira'); return jiraResolve(jc, store, String(b.cardId || ''), b.keep, by); });
+  const stopJira = startJiraSync(jc, store, cfg.jiraSyncMinutes || 0); app.addHook('onClose', async () => stopJira());
   app.post('/api/login', async (r, rep) => {
     const pw = String((r.body as { password?: string })?.password || '');
     if (!cfg.adminHash || !checkPassword(pw, cfg.adminHash)) { await new Promise(res => setTimeout(res, 400)); return rep.code(401).send({ error: 'Wrong password' }); }
