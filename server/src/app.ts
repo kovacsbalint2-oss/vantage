@@ -8,7 +8,8 @@ import { Store, WriteError } from './store.js';
 import { adminToken, checkPassword, roleOf, type AuthCfg } from './auth.js';
 import { seed } from './seed.js';
 import { buildTask, callModel, ensureSkills, improvePrompt, parseJson, type AiCfg } from './ai.js';
-import { executiveHtml, integrity, integrityCsv } from './export.js';
+import { conceptHtml, executiveHtml, integrity, integrityCsv } from './export.js';
+import { FORMAT, checkImport } from './portability.js';
 import { jiraExport, jiraImport, jiraOn, type JiraCfg } from './jira.js';
 import { piDraft } from './pi.js';
 import { AI_TASKS, cleanScreens, isQ, type AiTask, type Card, type Feedback, type ProposalItem, type Skill } from '@vantage/shared';
@@ -61,6 +62,8 @@ export async function build(cfg: Cfg) {
   /* exports */
   app.get('/api/export/integrity.csv', async (_r, rep) => { rep.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="integrity.csv"'); return integrityCsv(integrity(store)); });
   app.get('/api/export/check', async () => integrity(store));
+  app.get('/api/export/concepts', async (r, rep) => { const ids = String((r.query as { ids?: string }).ids || '').split(',').filter(Boolean); store.logSystem(who(r) || 'viewer', 'Concept export', ids.join(', ') || 'all');
+    rep.header('content-type', 'text/html; charset=utf-8').header('content-disposition', `attachment; filename="concepts-${new Date().toISOString().slice(0, 10)}.html"`); return conceptHtml(store, ids); });
   app.get('/api/export/executive', async (r, rep) => { const chk = integrity(store); if (chk.some(c => c.level === 'FAIL') && (r.query as { force?: string }).force !== '1') return rep.code(409).send({ error: 'Data integrity check failed', checks: chk });
     store.logSystem(who(r) || 'viewer', 'Executive export', chk.map(c => c.level).join(','));
     rep.header('content-type', 'text/html; charset=utf-8').header('content-disposition', `attachment; filename="executive-overview-${new Date().toISOString().slice(0, 10)}.html"`); return executiveHtml(store); });
@@ -112,6 +115,12 @@ export async function build(cfg: Cfg) {
 
   app.get('/api/admin/snapshots', async r => { writer(r, true); return store.snapshots(); });
   app.post('/api/admin/snapshots', async r => { writer(r, true); return { name: await store.snapshot('manual') }; });
+  /* data portability: full export, checked import (a snapshot is taken first, so the import can be undone) */
+  app.get('/api/admin/export.json', async (r, rep) => { if (role(r) !== 'admin') throw new WriteError(403, 'Admin only'); store.logSystem(`${who(r) || 'admin'} (admin)`, 'Workspace exported', 'JSON');
+    rep.header('content-disposition', `attachment; filename="vantage-${new Date().toISOString().slice(0, 10)}.json"`); return { format: FORMAT, exportedAt: new Date().toISOString(), version: VERSION, ...store.dump() }; });
+  app.post('/api/admin/import/check', async r => { writer(r, true); const { data: _d, ...rep } = checkImport(r.body); return rep; });
+  app.post('/api/admin/import', async r => { const by = writer(r, true); const c = checkImport(r.body); if (!c.ok || !c.data) throw new WriteError(400, c.errors.join(' ') || 'The file did not pass the check.');
+    const snapshot = await store.importData(c.data as never, by); return { ok: true, counts: c.counts, warnings: c.warnings, snapshot }; });
   app.post('/api/admin/snapshots/:name/restore', async r => { const by = writer(r, true); await store.restoreSnapshot((r.params as { name: string }).name, by); return { ok: true }; });
   app.get('/api/admin/export', async (r, rep) => { writer(r, true); rep.header('content-disposition', `attachment; filename="vantage-${new Date().toISOString().slice(0, 10)}.json"`); return store.all(); });
 

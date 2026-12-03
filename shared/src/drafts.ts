@@ -1,4 +1,4 @@
-import type { Card, Concept, ExtDep, MockBlock, MockScreen, OnePager, Strategy } from './types.js';
+import type { Card, Concept, DesignSystem, ExtDep, MockBlock, MockScreen, Mockup, OnePager, Strategy } from './types.js';
 import { extItems } from './rules.js';
 import { deliverablePeriod } from './rules.js';
 import { isQ, qLabel } from './quarters.js';
@@ -44,4 +44,23 @@ export function agentSpec(c: Card, cards: Card[], strategy: Strategy | undefined
     c.legal.state ? `\n## Legal readiness\n${c.legal.state}${c.legal.tasks ? ` — ${c.legal.tasks}` : ''}\n` : '',
     L('Principles to respect', strategy?.principles || []), L('Not our goals — do not build', strategy?.nonGoals || []),
     (c.ai || []).length ? `\n> Note: ${c.ai!.length} field(s) were drafted by AI and are not reviewed yet.\n` : ''].filter(x => x !== '').join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/** static HTML of a mockup (no script), for exports; colours come from the design system in colour mode */
+export const MOCK_CSS = `.mk{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 24px}.mkscr{position:relative;margin:0 0 22px;background:var(--mk-bg);color:var(--mk-fg);border:2px solid #111;display:flex;flex-direction:column;font-size:12px}
+.mk-mobile .mkscr{width:200px;min-height:380px;border-radius:22px;padding:22px 12px 10px}.mk-web .mkscr{width:min(420px,100%);min-height:260px}.mkbody{display:flex;flex-direction:column;gap:8px;flex:1}.mk-web .mkbody{padding:12px}
+.mkscr h5{margin:0;font-size:15px}.mkscr p{margin:0}.mkbtn{display:block;text-align:center;background:var(--mk-pri);color:var(--mk-bg);padding:8px;border-radius:var(--mk-rad);font-weight:700}.mkin{display:block;border:1px solid var(--mk-line);padding:7px;border-radius:var(--mk-rad);color:var(--mk-mut)}
+.mklist{margin:0;padding:0;list-style:none}.mklist li{border-bottom:1px solid var(--mk-line);padding:6px 0}.mkcard{background:var(--mk-surf);padding:8px;border-radius:var(--mk-rad);display:grid;gap:3px}.mktabs{display:flex;gap:4px}.mktabs span{flex:1;text-align:center;border-bottom:2px solid var(--mk-line);padding:4px}.mktabs .on{border-color:var(--mk-pri);font-weight:700}
+.mknote{border-left:3px solid var(--mk-pri);padding:4px 8px;color:var(--mk-mut)}.mkimg{height:70px;background:repeating-linear-gradient(45deg,var(--mk-line) 0 1px,transparent 1px 10px);border:1px solid var(--mk-line);border-radius:var(--mk-rad)}
+.mknav{display:flex;justify-content:space-around;border-top:1px solid var(--mk-line);padding-top:6px;margin-top:8px;font-size:10px;color:var(--mk-mut)}.mkmenu{display:flex;gap:12px;border-bottom:1px solid var(--mk-line);padding:8px 12px;font-size:11px;background:var(--mk-surf)}
+.mkstamp{position:absolute;top:6px;right:10px;font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--mk-mut)}.mkscr figcaption{position:absolute;bottom:-20px;left:0;font-size:11px;color:#666}`;
+const h = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+export function mockupHtml(m: Pick<Mockup, 'screens' | 'platform' | 'color'>, ds?: Pick<DesignSystem, 'colors' | 'radius' | 'font' | 'nav' | 'menu'>): string {
+  const c = m.color && ds ? ds.colors : {}; const safe = (v: string | undefined, d: string) => v && /^[#a-z0-9(),.%\s-]{1,40}$/i.test(v) ? v : d;
+  const style = `--mk-pri:${safe(c.primary, '#111')};--mk-bg:${safe(c.background, '#fff')};--mk-fg:${safe(c.text, '#111')};--mk-mut:${safe(c.muted, '#666')};--mk-line:${safe(c.line, '#bbb')};--mk-surf:${safe(c.surface, '#f3f3f3')};--mk-rad:${m.color && /^\d{1,2}$/.test(ds?.radius || '') ? ds!.radius : 4}px${m.color && ds?.font && /^[\w\s,"'-]{1,80}$/.test(ds.font) ? `;font-family:${h(ds.font)}` : ''}`;
+  const nav = (m.platform === 'mobile' ? ds?.nav : ds?.menu) || [];
+  const blk = (b: MockBlock) => { switch (b.t) { case 'title': return `<h5>${h(b.text)}</h5>`; case 'button': return `<span class="mkbtn">${h(b.text || 'Continue')}</span>`; case 'input': return `<span class="mkin">${h(b.text || 'Field')}</span>`;
+    case 'list': return `<ul class="mklist">${(b.items || []).map(x => `<li>${h(x)}</li>`).join('')}</ul>`; case 'card': return `<div class="mkcard"><b>${h(b.text)}</b>${(b.items || []).map(x => `<div>${h(x)}</div>`).join('')}</div>`;
+    case 'tabs': return `<div class="mktabs">${(b.items || []).map((x, i) => `<span${i ? '' : ' class="on"'}>${h(x)}</span>`).join('')}</div>`; case 'notice': return `<p class="mknote">${h(b.text)}</p>`; case 'image': return '<div class="mkimg"></div>'; default: return `<p>${h(b.text)}</p>`; } };
+  return `<div class="mk mk-${m.platform === 'web' ? 'web' : 'mobile'}" style="${style}">${m.screens.map((s, i) => `<figure class="mkscr"><span class="mkstamp">MOCKUP</span>${m.platform === 'web' ? `<div class="mkmenu">${(nav.length ? nav : ['Home', 'Help']).map(n => `<span>${h(n)}</span>`).join('')}</div>` : ''}<div class="mkbody">${s.blocks.map(blk).join('')}</div>${m.platform === 'mobile' && nav.length ? `<div class="mknav">${nav.slice(0, 5).map(n => `<span>${h(n)}</span>`).join('')}</div>` : ''}<figcaption>${i + 1}. ${h(s.title)}</figcaption></figure>`).join('')}</div>`;
 }

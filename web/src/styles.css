@@ -155,3 +155,4 @@ button.tag{background:none;cursor:pointer}button.tag.warn{color:var(--warn);bord
 @media (max-width:700px){.dsgrid{grid-template-columns:1fr 1fr}}
 .mdout{width:100%;font:12px/1.5 var(--mono);white-space:pre}.aibar{margin:0}
 .jkey{font:600 12px var(--mono);border:1.5px solid var(--fg);padding:2px 6px}
+.filebtn{position:relative;overflow:hidden;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}.imprep{border:1.5px solid var(--fg);padding:10px 12px;margin:10px 0}

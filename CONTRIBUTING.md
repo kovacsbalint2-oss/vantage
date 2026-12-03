@@ -27,6 +27,7 @@ node tests/e2e/smoke.mjs  http://localhost:8080
 node tests/e2e/phase2.mjs http://localhost:8080
 node tests/e2e/phase3.mjs http://localhost:8080
 node tests/e2e/phase4.mjs http://localhost:8080
+node tests/e2e/phase5.mjs http://localhost:8080
 ```
 
 ## Principles the code follows

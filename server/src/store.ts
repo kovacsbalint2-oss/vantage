@@ -26,6 +26,13 @@ export class Store {
   get seq() { return this.d.seq; }
   isEmpty() { return COLLECTIONS.every(c => !Object.keys(this.d.cols[c]).length); }
   all() { return { seq: this.d.seq, cols: this.d.cols, meta: this.d.meta }; }
+  /** full copy for export: records, log, trash and versions */
+  dump() { return structuredClone({ v: this.d.v, seq: this.d.seq, cols: this.d.cols, log: this.d.log, trash: this.d.trash, versions: this.d.versions || {} }); }
+  /** replaces everything with checked data; a snapshot of the current state is taken first, so the import can be undone */
+  async importData(d: Pick<Data, 'cols' | 'log' | 'trash' | 'versions'>, by: string) {
+    const name = `${now().replace(/[:.]/g, '-')}_import.json`; await fs.writeFile(path.join(this.snapDir, name), JSON.stringify({ v: 1, seq: 0, meta: { ...this.d.meta }, ...d }));
+    await this.restoreSnapshot(name, by); return name;
+  }
   list(col: Collection) { return Object.values(this.d.cols[col]); }
   get(col: Collection, id: string): Doc | undefined { return this.d.cols[col][id]; }
   meta<T>(k: string): T | undefined { return this.d.meta[k] as T | undefined; }

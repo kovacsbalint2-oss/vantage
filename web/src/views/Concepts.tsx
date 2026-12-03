@@ -24,7 +24,7 @@ function ConceptList() {
     : Object.entries(list.reduce<Record<string, Concept[]>>((m, c) => { const q = first(c.id); const k = q ? half(q) : 'Not scheduled'; (m[k] ||= []).push(c); return m; }, {})).sort();
   const swap = async (i: number, d: number) => { const x = list[i], y = list[i + d]; if (!y) return; await write(() => api.batch([{ col: 'concepts', id: x.id, set: { priority: y.priority }, reason: 'Priority order changed' }, { col: 'concepts', id: y.id, set: { priority: x.priority }, reason: 'Priority order changed' }])); };
   const add = async () => { const r = await write(() => api.create<Concept>('concepts', blankConcept(Math.max(0, ...list.map(c => c.priority)) + 1))); if (r) location.hash = conceptLink(r.id); };
-  return <section className="view"><header className="vrow"><h1>Concepts</h1><span className="sp" /><ConceptFromText next={Math.max(0, ...list.map(c => c.priority)) + 1} />{a.canWrite && <button type="button" className="btn pri sm" onClick={add}>+ New concept</button>}</header>
+  return <section className="view"><header className="vrow"><h1>Concepts</h1><span className="sp" /><a className="btn sm ghost" href="/api/export/concepts" download>Export all (HTML)</a><ConceptFromText next={Math.max(0, ...list.map(c => c.priority)) + 1} />{a.canWrite && <button type="button" className="btn pri sm" onClick={add}>+ New concept</button>}</header>
     <p className="hint">What we build and why. The priority order is used by the strategic roadmap view, the service timeline and the exports.</p>
     <div className="tools" role="group" aria-label="Group by">{(['priority', 'status', 'half'] as const).map(g => <button key={g} type="button" className={`chipbtn${by === g ? ' on' : ''}`} onClick={() => setBy(g)}>{g === 'half' ? 'Half-year' : g === 'status' ? 'Status' : 'Priority'}</button>)}</div>
     {groups.map(([g, cs]) => <section key={g} className="cgroup"><h2>{g} <span className="hint">{cs.length}</span></h2><div className="clist">{cs.map(k => { const cs2 = cardsOf(k.id); const i = list.indexOf(k);
@@ -55,6 +55,7 @@ function ConceptPage({ id }: { id: string }) {
       <div className="cbadges">
         <label className="cstsel">Concept<select value={k.status} disabled={ro} onChange={e => setStatus(e.target.value as Concept['status'])}>{CONCEPT_STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
         {k.statusBy && <span className="hint">set by {k.statusBy}, {new Date(k.statusAt || '').toLocaleDateString('en-GB')}</span>}
+        <a className="btn sm ghost" href={`/api/export/concepts?ids=${encodeURIComponent(k.id)}`} download>Export HTML</a>
         <span className="tag">Development: {STATUS.filter(s => cs.some(c => c.status === s.id)).map(s => `${s.label} ${cs.filter(c => c.status === s.id).length}`).join(' · ') || 'no items'}</span>
         <button type="button" className={`tag${clar.length ? ' warn' : ''}`} onClick={() => openModal(close => <div><h3>To clarify ({clar.length})</h3><ul>{clar.map(x => <li key={x}>{x}</li>)}</ul>{!clar.length && <p>Nothing missing.</p>}<div className="acts"><button className="btn pri" onClick={() => close()}>Close</button></div></div>)}>To clarify: {clar.length}</button>
         <span className="tag">Open questions: {openQ}</span>

@@ -1,4 +1,4 @@
-import { STATUS, decisionDue, decisionLate, decisionOpen, decisionPriority, deliverablePeriod, qAdd, qIdx, qLabel, qNow, qRange, extConflict, type ExtDep, type Card, type Concept, type Decision, type Lane, type Strategy } from '@vantage/shared';
+import { STATUS, decisionDue, decisionLate, decisionOpen, decisionPriority, deliverablePeriod, qAdd, qIdx, qLabel, qNow, qRange, extConflict, extItems, mockupHtml, MOCK_CSS, type DesignSystem, type ExtDep, type Card, type Concept, type Decision, type Lane, type Strategy } from '@vantage/shared';
 import type { Store } from './store.js';
 /** executive export: one read-only HTML file, tabs work without JavaScript (radio buttons + CSS), so it opens in mail previews and on phones */
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -56,4 +56,35 @@ export function executiveHtml(store: Store, opts: { horizonEnd?: string } = {}):
 <div class="top"><span><b>Vantage</b> · executive overview · read-only</span><span>${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
 ${tabs.map(([id], i) => `<input type="radio" name="t" id="t-${id}"${i ? '' : ' checked'}>`).join('')}<nav>${tabs.map(([id, l]) => `<label for="t-${id}">${l}</label>`).join('')}</nav>
 ${tabs.map(([id, , h]) => `<section class="p" id="p-${id}">${h}</section>`).join('')}</div></body></html>`;
+}
+
+/** concept export: one or more concepts as a single read-only HTML page (no JavaScript), printable; for sponsors and partners */
+export function conceptHtml(store: Store, ids: string[]): string {
+  const all = store.list('concepts').map(c => c as unknown as Concept).sort((a, b) => a.priority - b.priority); const list = ids.length ? all.filter(k => ids.includes(k.id)) : all;
+  const cards = store.list('cards').map(c => c as unknown as Card); const exts = store.list('extdeps').map(x => x as unknown as ExtDep); const ds = store.get('settings', 'design') as unknown as DesignSystem | undefined;
+  const s = store.get('strategy', 'main') as unknown as Strategy | undefined; const draft = '<span class="draft">Draft — not reviewed</span>';
+  const ul = (xs: string[]) => xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const one = (k: Concept) => { const mine = cards.filter(c => c.concepts.includes(k.id) && c.kind !== 'moment'); const goals = [...new Set(mine.map(c => c.goal).filter(Boolean))].map(g => s?.goals.find(x => x.id === g)).filter(Boolean);
+    const xs = exts.filter(x => x.concepts.includes(k.id) || extItems(x, cards).some(c => c.concepts.includes(k.id))); const op = k.onepager;
+    return `<article class="con" id="c-${esc(k.id)}"><header><span class="st">${esc(k.status)}</span><h2>${esc(k.title)}</h2><p class="pill">${esc(k.summary.pill)}</p>${goals.length ? `<p class="h">Serves ${goals.map(g => `${esc(g!.id)} ${esc(g!.title)}`).join(' · ')}</p>` : ''}</header>
+    <div class="g2"><section><h3>Problem</h3><p>${esc(k.summary.problem) || '—'}</p></section><section><h3>Goal</h3><p>${esc(k.summary.goal) || '—'}</p></section><section><h3>Why now</h3><p>${esc(k.summary.why) || '—'}</p></section><section><h3>Value</h3><p>${esc(k.summary.value) || '—'}</p></section></div>
+    ${k.kpis.length ? `<h3>Success measures</h3><table><tr><th>Measure</th><th>What it shows</th><th>Baseline</th><th>Target</th></tr>${k.kpis.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.what)}</td><td>${esc(x.base)}</td><td>${esc(x.target)}</td></tr>`).join('')}</table>` : ''}
+    ${k.vision ? `<h3>Vision</h3><p>${esc(k.vision)}</p>` : ''}${k.flow.length ? `<h3>How it works</h3><ol>${k.flow.map(f => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}
+    ${k.elements.length ? `<h3>Service elements</h3>${k.elements.map(e => { const ms = (k.mockups || []).filter(m => m.target.id === e.id); return `<section class="el"><h4>${esc(e.name)}</h4><p>${esc(e.desc)}</p>${ms.map(m => `${m.ai ? draft : ''}${mockupHtml(m, ds)}`).join('')}</section>`; }).join('')}` : ''}
+    ${k.notDoing?.length ? `<h3>What we do not do</h3>${ul(k.notDoing)}` : ''}
+    ${k.deliverables.length ? `<h3>Schedule</h3><table><tr><th>Deliverable</th><th>Period</th><th>Done when</th></tr>${k.deliverables.map(d => { const p = deliverablePeriod(cards, d.id, d.plannedQ); return `<tr><td>${esc(d.name)}</td><td>${p.from ? qLabel(p.from) + (p.to && p.to !== p.from ? ' – ' + qLabel(p.to) : '') : '—'}</td><td>${esc(d.exit)}</td></tr>`; }).join('')}</table>` : ''}
+    ${mine.length ? `<h3>Roadmap items</h3><table><tr><th>Item</th><th>Quarter</th><th>Status</th></tr>${mine.sort((a, b) => qIdx(a.q) - qIdx(b.q)).map(c => `<tr><td>${esc(c.title)}</td><td>${qLabel(c.q)}</td><td>${esc(STATUS.find(x => x.id === c.status)?.label || c.status)}</td></tr>`).join('')}</table>` : ''}
+    ${xs.length || k.external.length ? `<h3>External dependencies</h3>${xs.length ? `<table><tr><th>Organisation</th><th>Dependency</th><th>Expected</th><th>Exposure</th></tr>${xs.map(x => `<tr><td>${esc(x.org)}</td><td>${esc(x.name)}</td><td>${esc(x.due)}</td><td>${esc(x.exposure || '—')}${x.exposureWhy ? ` — ${esc(x.exposureWhy)}` : ''}</td></tr>`).join('')}</table>` : ''}${ul(k.external)}` : ''}
+    ${k.legal.state || k.legal.notes ? `<h3>Legal readiness</h3><p>${esc(k.legal.state || 'not rated')}${k.legal.notes ? ` — ${esc(k.legal.notes)}` : ''}</p>` : ''}
+    ${k.questions.length ? `<h3>Questions</h3><table><tr><th>Question</th><th>Impact</th><th>Decision</th></tr>${k.questions.map(q => `<tr><td>${esc(q.q)}</td><td>${esc(q.impact)}</td><td>${q.state === 'answered' ? esc(q.decision) : '<i>open</i>'}</td></tr>`).join('')}</table>` : ''}
+    ${op ? `<h3>One-pager ${op.ai ? draft : ''}</h3><div class="op">${op.stats.map(x => `<div class="stat"><b>${esc(x.v)}</b><span>${esc(x.k)}</span></div>`).join('')}</div><div class="boxes">${op.boxes.map((b, i) => `<section><h4>${i + 1}. ${esc(b.h)}</h4>${ul(b.items)}</section>`).join('')}</div>` : ''}</article>`; };
+  const css = `body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#0A0A0A;background:#fff}.w{max-width:960px;margin:0 auto;padding:24px 16px 64px}.top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:2px solid #0A0A0A;padding-bottom:10px;font-size:13px}
+  h1{font-size:30px;margin:24px 0 8px}h2{font-size:28px;margin:4px 0}h3{font-size:16px;margin:24px 0 6px;border-top:1px solid #ddd;padding-top:12px}h4{margin:8px 0 4px}.h{color:#555;font-size:13px}.pill{font-weight:600;font-size:17px}.st{font-size:12px;font-weight:700;border:1.5px solid #0A0A0A;padding:1px 6px}
+  .con{border-top:3px solid #0A0A0A;margin-top:40px;padding-top:12px;break-before:page}.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}
+  .toc a{display:block;color:inherit;padding:4px 0}.draft{font-size:11px;font-weight:700;border:1.5px dashed #FF2E88;padding:1px 6px}.op{display:flex;gap:24px;flex-wrap:wrap}.stat b{display:block;font-size:24px}.stat span{font-size:12px;color:#555}.boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.boxes section{border:1.5px solid #0A0A0A;padding:8px}
+  @media(max-width:700px){.g2,.boxes{grid-template-columns:1fr}}@media print{.toc{display:none}}${MOCK_CSS}`;
+  const title = list.length === 1 ? list[0].title : 'Service concepts';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body><div class="w">
+<div class="top"><span><b>Vantage</b> · ${list.length === 1 ? 'service concept' : `${list.length} service concepts`} · read-only</span><span>${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+${list.length > 1 ? `<h1>${esc(title)}</h1><nav class="toc">${list.map(k => `<a href="#c-${esc(k.id)}">${esc(k.title)} — ${esc(k.status)}</a>`).join('')}</nav>` : ''}${list.map(one).join('') || '<p>No concept selected.</p>'}</div></body></html>`;
 }
