@@ -1,0 +1,21 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { build } from './app.js';
+import { hashPassword } from './auth.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const env = process.env;
+if (!env.ADMIN_PASSWORD && !env.ADMIN_PASSWORD_HASH) console.warn('No ADMIN_PASSWORD set: admin login is disabled.');
+const { app } = await build({
+  dataDir: env.DATA_DIR || path.resolve(here, '../../data'),
+  webDir: env.WEB_DIR || path.resolve(here, '../../web/dist'),
+  writeAccess: env.WRITE_ACCESS === 'admin' ? 'admin' : 'all',
+  adminHash: env.ADMIN_PASSWORD_HASH || (env.ADMIN_PASSWORD ? hashPassword(env.ADMIN_PASSWORD) : ''),
+  secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
+  seed: env.SEED === 'none' ? 'none' : 'sample',
+  secureCookie: env.SECURE_COOKIE === 'true',
+});
+const port = Number(env.PORT || 8080);
+await app.listen({ port, host: env.HOST || '0.0.0.0' });
+console.log(`Vantage on http://localhost:${port}`);
