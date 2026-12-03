@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -15,7 +16,7 @@ const { app } = await build({
   secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
   seed: env.SEED === 'none' ? 'none' : 'sample',
   secureCookie: env.SECURE_COOKIE === 'true',
-  ai: { provider: (['anthropic', 'openai', 'mock'].includes(env.AI_PROVIDER || '') ? env.AI_PROVIDER : 'off') as 'anthropic' | 'openai' | 'mock' | 'off', key: env.AI_API_KEY || '', model: env.AI_MODEL || 'claude-sonnet-5-5', baseUrl: env.AI_BASE_URL || '' },
+  ai: { provider: (['anthropic', 'openai', 'mock'].includes(env.AI_PROVIDER || '') ? env.AI_PROVIDER : 'off') as 'anthropic' | 'openai' | 'mock' | 'off', key: env.AI_API_KEY || '', model: env.AI_MODEL || 'claude-sonnet-5-5', baseUrl: env.AI_BASE_URL || '', script: env.AI_SCRIPT ? JSON.parse(readFileSync(env.AI_SCRIPT, 'utf8')) : undefined },
   jira: { base: env.JIRA_BASE_URL || '', email: env.JIRA_EMAIL || '', token: env.JIRA_API_TOKEN || '', project: env.JIRA_PROJECT || '', issueType: env.JIRA_ISSUE_TYPE || 'Epic' },
 });
 const port = Number(env.PORT || 8080);

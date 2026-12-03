@@ -1,7 +1,7 @@
 import type { Card, Concept, ExtDep, MockBlock, MockScreen, OnePager, Strategy } from './types.js';
 import { extItems } from './rules.js';
 import { deliverablePeriod } from './rules.js';
-import { qLabel } from './quarters.js';
+import { isQ, qLabel } from './quarters.js';
 /** Rule-based drafts that work without AI: a one-pager from the concept's own fields and a screen sketch from a name and description. */
 export const OP_BOXES = ['What it gives', 'How it works', 'What it is made of', 'What and who it needs', 'Delivery: first release and extensions', 'Validation'];
 const TBC = '[to clarify]';
@@ -34,7 +34,7 @@ export function mockupRules(name: string, desc: string): MockScreen[] {
 export function agentSpec(c: Card, cards: Card[], strategy: Strategy | undefined, exts: ExtDep[], conceptTitle = ''): string {
   const g = strategy?.goals.find(x => x.id === c.goal); const L = (t: string, xs: string[]) => xs.length ? `\n## ${t}\n${xs.map(x => /^##\s/.test(x) ? `\n### ${x.replace(/^##\s*/, '')}` : `- ${x}`).join('\n')}\n` : '';
   const pre = c.prereqs.map(id => cards.find(x => x.id === id)).filter((x): x is Card => !!x).map(x => `${x.title} (${qLabel(x.q)}, ${x.status})`);
-  const ext = exts.filter(x => extItems(x, cards).some(y => y.id === c.id)).map(x => `${x.org}: ${x.name}${x.due ? ` — expected ${x.due}` : ''}${x.exposure ? ` — exposure ${x.exposure}` : ''}`);
+  const ext = exts.filter(x => extItems(x, cards).some(y => y.id === c.id)).map(x => `${x.org}: ${x.name}${x.due ? ` — expected ${isQ(x.due) ? qLabel(x.due) : x.due}` : ''}${x.exposure ? ` — exposure ${x.exposure}` : ''}`);
   return [`# ${c.title}`, '', `Planned: ${qLabel(c.q)} · status: ${c.status}${conceptTitle ? ` · concept: ${conceptTitle}` : ''}`, '',
     `## Why this exists`, g ? `Serves strategic goal ${g.id} “${g.title}”: ${g.outcome} (measure: ${g.measure}${g.target ? `, target ${g.target}` : ''}).` : c.exception ? `Off strategy by decision: ${c.exception.reason}` : 'Not linked to a strategic goal.',
     c.spec.goal ? `\nGoal: ${c.spec.goal}` : '', c.spec.why ? `\n${c.spec.why}` : '', c.spec.who ? `\nFor: ${c.spec.who}` : '',

@@ -63,3 +63,12 @@ describe('phase 4 on the server', () => {
     expect(ctx.store.get('settings', 'design')).toMatchObject({ name: 'Acme' });
   });
 });
+describe('scripted mock replies', () => {
+  it('replays the script per task and falls back to the mock', async () => {
+    await ctx.app.close(); rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync(path.join(tmpdir(), 'vantage-'));
+    ctx = await build({ dataDir: dir, writeAccess: 'all', adminHash: hashPassword('pw'), secret: 's', seed: 'sample', secureCookie: false, ai: { provider: 'mock', key: '', model: '', baseUrl: '', script: { legal: [{ suggested: 'yellow', why: 'one', gaps: [], questions: [] }, { suggested: 'red', why: 'two', gaps: [], questions: [] }] } } });
+    const h = await admin(); const call = async () => (await inj({ method: 'POST', url: '/api/ai/legal', headers: h, payload: { cardId: 'c06' } })).json();
+    expect((await call()).why).toBe('one'); expect((await call()).why).toBe('two'); expect((await call()).why).toBe('one');
+    expect((await inj({ method: 'POST', url: '/api/ai/one_pager', headers: h, payload: { conceptId: 'plugcharge' } })).json().boxes).toHaveLength(6);
+  });
+});

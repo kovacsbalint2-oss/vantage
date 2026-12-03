@@ -6,7 +6,7 @@ Use GitHub's **private vulnerability reporting** on this repository (Security â†
 
 ## Scope notes for self-hosters
 
-- Set a strong `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_HASH`) and a random `SESSION_SECRET`; use `SECURE_COOKIE=1` behind HTTPS.
+- Set a strong `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_HASH`) and a random `SESSION_SECRET`; use `SECURE_COOKIE=true` behind HTTPS.
 - `WRITE_ACCESS=all` lets anyone who can reach the server edit after giving a name. Put the server behind your own authentication (reverse proxy, VPN) if that is not what you want.
 - AI and Jira keys stay on the server; they are never sent to the browser.
 - Back up `DATA_DIR`; snapshots inside it are not a substitute for an off-site backup.

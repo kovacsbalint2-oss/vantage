@@ -6,7 +6,8 @@ import { WriteError } from './store.js';
 /** AI runs only on the server: the key never reaches the browser. Every call gets the strategy, the team's skill for the task
  *  and the open feedback on that skill, and the same guardrails: propose, never decide; no invented numbers; facts, inferences
  *  and assumptions kept apart. Providers: anthropic, openai (any OpenAI-compatible endpoint), mock (deterministic, for tests and demos). */
-export interface AiCfg { provider: 'anthropic' | 'openai' | 'mock' | 'off'; key: string; model: string; baseUrl: string }
+/** script: with the mock provider, fixed replies per task ("field", "improve:legal" …); an array is replayed in turn. For demos. */
+export interface AiCfg { provider: 'anthropic' | 'openai' | 'mock' | 'off'; key: string; model: string; baseUrl: string; script?: Record<string, unknown> }
 export const DEFAULT_SKILLS: Record<AiTask, { title: string; where: string; text: string; examples: string[] }> = {
   capability_writer: { title: 'Capability writer', where: 'Capability details → ✦ Capability writer', text: 'Write the goal in one or two sentences a sponsor would sign. “Why” gives user and business value. Acceptance criteria are testable statements that name the user role; group them with “## Heading” lines when there are many. Success criteria are measurable after release. Put open points under out of scope / to clarify. Use the INVEST checklist.', examples: ['AC: “A driver of a compatible car starts charging within 10 seconds of plugging in.”'] },
   splitter: { title: 'Splitter', where: 'Capability details → ✦ Split', text: 'Split into 2–4 vertical slices; each delivers user value on its own and can ship in one quarter. Do not split by technical layer. Keep the scope items; every item lands in exactly one part.', examples: [] },

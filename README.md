@@ -35,6 +35,7 @@ AI runs on the server only, for admins. Every answer is a proposal a person revi
 | Variable | Meaning |
 |---|---|
 | `AI_PROVIDER` | `anthropic`, `openai` (any OpenAI-compatible endpoint), `mock` (fixed sample answers, for tests) or empty (AI off) |
+| `AI_SCRIPT` | with `AI_PROVIDER=mock`: a JSON file of fixed replies per task (see `demo/ai-script.json`), for demos and recordings |
 | `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | key, model (default `claude-sonnet-5-5`), endpoint for the OpenAI-compatible provider |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT`, `JIRA_ISSUE_TYPE` | Jira Cloud connection; without them the Jira tools say Jira is not configured |
 

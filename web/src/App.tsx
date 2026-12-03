@@ -22,7 +22,7 @@ export function App() {
   const a = useApi(); const [view, setView] = useState<View>(fromHash); const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem('vantage-theme') || ''; } catch { return ''; } });
   useEffect(() => { api.load().catch(e => toast(`Could not load the workspace: ${e.message}`)); return api.startPolling(); }, []);
-  useEffect(() => { let last = location.hash; const h = () => { if (!confirmLeave()) { history.replaceState(null, '', last); return; } last = location.hash; setView(fromHash()); setMenu(false); openDecision(null); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  useEffect(() => { let last = location.hash; const h = () => { if (!confirmLeave()) { history.replaceState(null, '', last); return; } const seg = (x: string) => x.replace(/^#\/?/, '').split('/')[0]; if (seg(last) !== seg(location.hash)) openCard(null); last = location.hash; setView(fromHash()); setMenu(false); openDecision(null); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   useEffect(() => { document.title = `${TITLES[view]} · Vantage`; }, [view]);
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('vantage-theme', theme); } catch { /* ignore */ } }, [theme]);
   useEffect(() => { const k = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); openModal(close => <Search onPick={close} />, true); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
