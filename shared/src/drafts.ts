@@ -1,4 +1,5 @@
-import type { Card, Concept, MockBlock, MockScreen, OnePager } from './types.js';
+import type { Card, Concept, ExtDep, MockBlock, MockScreen, OnePager, Strategy } from './types.js';
+import { extItems } from './rules.js';
 import { deliverablePeriod } from './rules.js';
 import { qLabel } from './quarters.js';
 /** Rule-based drafts that work without AI: a one-pager from the concept's own fields and a screen sketch from a name and description. */
@@ -27,4 +28,20 @@ export function mockupRules(name: string, desc: string): MockScreen[] {
     { title: 'Details', blocks: [{ t: 'title', text: 'Your details' }, { t: 'input', text: 'Field 1' }, { t: 'input', text: 'Field 2' }, { t: 'notice', text: 'Why we ask: [to clarify]' }, { t: 'button', text: 'Continue' }] },
     { title: 'Done', blocks: [{ t: 'title', text: 'Done' }, { t: 'card', text: `${name} is ready`, items: ['Summary line', 'Next step'] }, { t: 'button', text: 'Back to home' }] },
   ];
+}
+
+/** a self-contained Markdown brief for a coding agent: why, scope, acceptance checklist, dependencies and the guardrails */
+export function agentSpec(c: Card, cards: Card[], strategy: Strategy | undefined, exts: ExtDep[], conceptTitle = ''): string {
+  const g = strategy?.goals.find(x => x.id === c.goal); const L = (t: string, xs: string[]) => xs.length ? `\n## ${t}\n${xs.map(x => /^##\s/.test(x) ? `\n### ${x.replace(/^##\s*/, '')}` : `- ${x}`).join('\n')}\n` : '';
+  const pre = c.prereqs.map(id => cards.find(x => x.id === id)).filter((x): x is Card => !!x).map(x => `${x.title} (${qLabel(x.q)}, ${x.status})`);
+  const ext = exts.filter(x => extItems(x, cards).some(y => y.id === c.id)).map(x => `${x.org}: ${x.name}${x.due ? ` — expected ${x.due}` : ''}${x.exposure ? ` — exposure ${x.exposure}` : ''}`);
+  return [`# ${c.title}`, '', `Planned: ${qLabel(c.q)} · status: ${c.status}${conceptTitle ? ` · concept: ${conceptTitle}` : ''}`, '',
+    `## Why this exists`, g ? `Serves strategic goal ${g.id} “${g.title}”: ${g.outcome} (measure: ${g.measure}${g.target ? `, target ${g.target}` : ''}).` : c.exception ? `Off strategy by decision: ${c.exception.reason}` : 'Not linked to a strategic goal.',
+    c.spec.goal ? `\nGoal: ${c.spec.goal}` : '', c.spec.why ? `\n${c.spec.why}` : '', c.spec.who ? `\nFor: ${c.spec.who}` : '',
+    L('Scope', c.spec.scope), L('Out of scope / to clarify', c.spec.out),
+    c.spec.ac.length ? `\n## Acceptance criteria\n${c.spec.ac.map(x => /^##\s/.test(x) ? `\n### ${x.replace(/^##\s*/, '')}` : `- [ ] ${x}`).join('\n')}\n` : '\n## Acceptance criteria\n- [ ] [to clarify]\n',
+    L('Success criteria', c.spec.success), L('Depends on', pre), L('External dependencies', ext),
+    c.legal.state ? `\n## Legal readiness\n${c.legal.state}${c.legal.tasks ? ` — ${c.legal.tasks}` : ''}\n` : '',
+    L('Principles to respect', strategy?.principles || []), L('Not our goals — do not build', strategy?.nonGoals || []),
+    (c.ai || []).length ? `\n> Note: ${c.ai!.length} field(s) were drafted by AI and are not reviewed yet.\n` : ''].filter(x => x !== '').join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }

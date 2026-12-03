@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from '../server/src/app.js';
 import { hashPassword } from '../server/src/auth.js';
-import { cleanScreens, extConflict, extDueMonth, mockupRules, onePagerRules, type Card, type Concept, type ExtDep } from '@vantage/shared';
+import { agentSpec, cleanScreens, extConflict, extDueMonth, mockupRules, onePagerRules, type Card, type Concept, type ExtDep } from '@vantage/shared';
 let dir = '', ctx: Awaited<ReturnType<typeof build>>;
 const H = { 'x-vantage-name': 'Tester' };
 const inj = (o: Parameters<typeof ctx.app.inject>[0]) => ctx.app.inject(o);
@@ -31,6 +31,15 @@ describe('drafts without AI', () => {
     expect(mockupRules('Pay', '')).toHaveLength(3);
     const s = cleanScreens([{ title: 'x', blocks: [{ t: 'script', text: 'a' }, { t: 'button', text: 'Go', items: 'no' }] }, { title: 'empty', blocks: [] }, 'junk']);
     expect(s).toHaveLength(1); expect(s[0].blocks.map(b => b.t)).toEqual(['text', 'button']); expect(s[0].blocks[1].items).toBeUndefined(); expect(cleanScreens(null)).toEqual([]);
+  });
+});
+describe('agent spec', () => {
+  it('carries goal, acceptance checklist, prerequisites and guardrails', () => {
+    const c = { id: 'a', title: 'Pay', q: '27Q1', status: 'ready', kind: 'capability', goal: 'G1', prereqs: ['b'], concepts: [], spec: { goal: 'Pay fast', why: '', who: '', scope: ['Cards'], ac: ['## Main', 'Pays in 3 taps'], success: [], out: [], notes: '' }, legal: { state: '' } } as unknown as Card;
+    const b = { ...c, id: 'b', title: 'Wallet', prereqs: [], goal: '' } as Card;
+    const md = agentSpec(c, [c, b], { goals: [{ id: 'G1', title: 'Easy', outcome: 'O', measure: 'M' }], principles: ['Privacy first'], nonGoals: ['Crypto'] } as never, []);
+    expect(md).toContain('# Pay'); expect(md).toContain('G1 “Easy”'); expect(md).toContain('### Main'); expect(md).toContain('- [ ] Pays in 3 taps'); expect(md).toContain('Wallet (2027 Q1, ready)'); expect(md).toContain('- Crypto');
+    expect(agentSpec({ ...c, goal: '', exception: { reason: 'Legal duty', by: 'x', at: '' } } as Card, [c], undefined, [])).toContain('Off strategy by decision: Legal duty');
   });
 });
 describe('phase 4 on the server', () => {

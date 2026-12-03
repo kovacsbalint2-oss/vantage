@@ -11,7 +11,7 @@ This is the TypeScript client–server version (Node + React). It is built in ph
 | 1 | Server, shared data store with field-level merge, roles, log, trash, snapshots, Roadmap (delivery grid), capability details, search, admin | **done** |
 | 2 | Strategy map and editing; roadmap views (strategic, discovery, service timeline); concepts (six tabs, deliverables bound to capabilities with computed periods, shifting with impact, versions, delete with a summary); decisions (register, decision roadmap with deadline rule, questions to decide, preparation, recording, delay scenarios, clean-up suggestions); proposals with admin approval and undo; concept dependency map | **done** |
 | 3 | AI through the server (capability writer, splitter, legal assessment, per-field change, decision preparation and roadmap update proposals, PI input scope, marketable moments, dependency finder, AI guidelines with team feedback); PI scope export (Confluence, Word, PDF); executive HTML export behind an integrity check; Jira export and import; What’s new and Help | **done** |
-| 4 | External dependencies with exposure and timing conflicts; mockup generator with an attachable design system; one-pager (rules or AI) with box template; new concept from a text; capabilities derived from a goal | **done** |
+| 4 | External dependencies with exposure and timing conflicts; mockup generator with an attachable design system; one-pager (rules or AI) with box template; new concept from a text; capabilities derived from a goal; agent spec export; off-strategy exceptions | **done** |
 
 ## Run
 

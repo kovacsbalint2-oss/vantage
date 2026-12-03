@@ -32,6 +32,9 @@ await p.goto(base + '/#/concepts'); await p.click('text=✦ From a text'); await
 await p.click('.modal >> text=Create the concept'); await p.waitForSelector('.chead'); ok('concept created from text', Object.values((await data()).concepts).some(c => c.title === 'Home charging'));
 await p.goto(base + '/#/strategy'); await p.click('text=✦ Derive capabilities >> nth=0'); await p.waitForSelector('.modal .opt'); await p.click('.modal >> text=Add selected'); await p.waitForTimeout(600);
 ok('capabilities derived', Object.values((await data()).cards).filter(c => (c.ai || []).includes('spec.why')).length >= 2);
+await p.goto(base + '/#/roadmap'); await p.click('.ct:has-text("Loyalty tiers")'); await p.waitForSelector('.drawer'); await p.click('.drawer >> text=record an exception with a reason'); await p.fill('.modal textarea', 'Retention test agreed with sales.'); await p.click('.modal .btn.pri'); await p.waitForTimeout(400);
+ok('off-strategy exception recorded', (await data()).cards.c14.exception?.reason === 'Retention test agreed with sales.');
+await p.click('.drawer >> text=Agent spec'); await p.waitForSelector('.mdout'); ok('agent spec rendered', (await p.inputValue('.mdout')).includes('Off strategy by decision')); await shot('agentspec'); await p.click('.modal >> text=Close');
 await p.setViewportSize({ width: 390, height: 844 });
 for (const v of ['#/dependencies', '#/concepts/plugcharge']) { await p.goto(base + '/' + v); await p.waitForTimeout(400); ok(`no horizontal overflow on mobile ${v}`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); }
 ok('no console errors', errs.length === 0); if (errs.length) console.log(errs.slice(0, 5));

@@ -153,3 +153,4 @@ button.tag{background:none;cursor:pointer}button.tag.warn{color:var(--warn);bord
 .elmk{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:8px}.mkthumb{position:relative;background:none;border:0;padding:0;cursor:pointer;transform:scale(.45);transform-origin:top left;width:92px;height:175px}.mkthumb .mk{margin:0}.mkthumb .prov{position:absolute;top:0;left:0;transform:scale(2.2);transform-origin:top left;background:var(--bg)}
 .mk-web.mk .mkscr{max-width:100%}.mkthumb .mk-web .mkscr{width:200px}
 @media (max-width:700px){.dsgrid{grid-template-columns:1fr 1fr}}
+.mdout{width:100%;font:12px/1.5 var(--mono);white-space:pre}.aibar{margin:0}

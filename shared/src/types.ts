@@ -18,6 +18,7 @@ export interface Card extends Rec {
   legal: { state: LegalState; changes: string; tasks: string; owner: string; due: string; next: string };
   prereqs: string[]; // ids of cards this one depends on
   pair?: { type: 'card' | 'concept'; id: string }; // moments: shifts together with its pair
+  exception?: { reason: string; by: string; at: string }; // kept off strategy on purpose
   outcome?: string; // moments/improvements: "What do we achieve?"
   expedited?: boolean;
   review?: { flagged: boolean; reason?: string; by?: string; at?: string };

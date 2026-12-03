@@ -5,7 +5,7 @@ import { useApi } from '../useApi';
 import { confirmLeave, openModal, setDirty, toast, write } from '../ui';
 import { ReasonForm, moveCard } from './Roadmap';
 import { AiFieldBtn, AiMarks, CardAi } from './CardAi';
-import { ExtForCard } from './Phase4';
+import { AgentSpecBtn, ExtForCard, OffStrategy } from './Phase4';
 
 /* drawer state: which card is open */
 let openId: string | null = null; let focusTitle = false; const ls = new Set<() => void>(); let v = 0;
@@ -49,7 +49,7 @@ export function CardDrawer() {
     <div className="dhead"><span className="kick">{moment ? 'Marketable moment' : c.kind === 'improvement' ? 'Service improvement' : 'Capability'}</span><button type="button" className="x" onClick={() => openCard(null)} aria-label="Close">✕</button></div>
     <h2 id="cd-title-h" className="vh">{c.title}</h2>
     <Field id="cd-title" label="Title" value={c.title} ro={ro} onSave={val => save({ title: val as string })} />
-    <CardAi c={c} /><AiMarks c={c} />
+    <div className="vrow"><CardAi c={c} /><span className="sp" /><AgentSpecBtn c={c} /></div><AiMarks c={c} />
     <div className="row">
       <label className="field">Quarter<select value={c.q} disabled={ro} onChange={e => moveCard(c, e.target.value, c.lanes)}>{quarters.map(q => <option key={q} value={q}>{qLabel(q)}</option>)}</select></label>
       {!moment && <label className="field">Status<select value={c.status} disabled={ro} onChange={async e => { const s = e.target.value as Card['status']; if (s === 'blocked') { const r = await openModal<string>(close => <ReasonForm title="Why is it blocked?" onDone={close} />); if (r) save({ status: s, blockedReason: r }, r); } else save({ status: s }); }}>{STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
@@ -64,7 +64,7 @@ export function CardDrawer() {
       <fieldset className="field"><legend>Lanes <span className="hint">the first is the primary; one card, shown in each lane</span></legend>
         <div className="checks">{lanes.map(l => <label key={l.id}><input type="checkbox" disabled={ro} checked={c.lanes.includes(l.id)} onChange={e => save({ lanes: e.target.checked ? [...c.lanes, l.id] : c.lanes.filter(x => x !== l.id) })} /> {l.name}{c.lanes[0] === l.id ? ' (primary)' : ''}{c.lanes.includes(l.id) && c.lanes[0] !== l.id && !ro ? <button type="button" className="linkish" onClick={e => { e.preventDefault(); save({ lanes: [l.id, ...c.lanes.filter(x => x !== l.id)] }); }}> make primary</button> : null}</label>)}</div></fieldset>
       <div className="row">
-        <label className="field">Strategic goal<select value={c.goal || ''} disabled={ro} onChange={e => save({ goal: e.target.value })}><option value="">— off strategy —</option>{strat?.goals.map(g => <option key={g.id} value={g.id}>{g.id} — {g.title}</option>)}</select></label>
+        <label className="field">Strategic goal<select value={c.goal || ''} disabled={ro} onChange={e => save({ goal: e.target.value })}><option value="">— off strategy —</option>{strat?.goals.map(g => <option key={g.id} value={g.id}>{g.id} — {g.title}</option>)}</select></label><OffStrategy c={c} />
         <label className="field">Concept<select value={c.concepts[0] || ''} disabled={ro} onChange={e => save({ concepts: e.target.value ? [e.target.value, ...c.concepts.filter(x => x !== e.target.value)] : [] })}><option value="">— none —</option>{[...a.data.concepts.values()].map(k => <option key={k.id} value={k.id}>{k.title}</option>)}</select></label>
       </div>
       {a.me.role === 'admin' && <label className="chk"><input type="checkbox" checked={!!c.expedited} onChange={e => save({ expedited: e.target.checked }, e.target.checked ? 'Marked expedited' : 'Expedited mark removed')} /> Expedited (also shown in the Expedited lane)</label>}
