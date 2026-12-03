@@ -1,5 +1,7 @@
 # Vantage
 
+[![CI](https://github.com/kovacsbalint2-oss/vantage/actions/workflows/ci.yml/badge.svg)](https://github.com/kovacsbalint2-oss/vantage/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 Strategy-driven product roadmap for teams. One shared workspace holds the strategy, the roadmap of capabilities, service concepts, decisions and dependencies; every view and export is computed from these records. AI proposes, people decide.
 
 This is the TypeScript client–server version (Node + React). It is built in phases:
@@ -69,3 +71,11 @@ node tests/e2e/phase2.mjs http://localhost:8080  # concepts, decisions, proposal
 node tests/e2e/phase3.mjs http://localhost:8080  # AI features, PI scope, guidelines, admin tools (also AI_PROVIDER=mock)
 node tests/e2e/phase4.mjs http://localhost:8080  # external dependencies, mockups, one-pager, concept from text, derive
 ```
+
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
+
+## License
+
+Vantage is open source under the [Apache License 2.0](LICENSE). Copyright 2026 The Vantage authors.

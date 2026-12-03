@@ -1,0 +1,4 @@
+- [ ] One topic; linked issue:
+- [ ] `npm run typecheck`, `npm run build`, `npm test` pass
+- [ ] Tests added or updated for rules and API changes
+- [ ] No company-, sector- or country-specific content

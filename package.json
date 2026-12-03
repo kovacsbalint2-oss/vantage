@@ -3,7 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "description": "Strategy-driven product roadmap: strategy, roadmap, concepts, decisions and dependencies in one shared workspace.",
-  "workspaces": ["shared", "server", "web"],
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
   "scripts": {
     "build": "npm run build -w shared && npm run build -w server && npm run build -w web",
     "dev": "npm run dev -w server & npm run dev -w web",
@@ -16,5 +20,23 @@
     "vitest": "^3.2.0",
     "@types/node": "^22.0.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kovacsbalint2-oss/vantage.git"
+  },
+  "homepage": "https://github.com/kovacsbalint2-oss/vantage#readme",
+  "bugs": {
+    "url": "https://github.com/kovacsbalint2-oss/vantage/issues"
+  },
+  "keywords": [
+    "roadmap",
+    "product-management",
+    "strategy",
+    "planning",
+    "self-hosted"
+  ]
 }
