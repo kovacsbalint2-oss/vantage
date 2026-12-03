@@ -5,6 +5,7 @@ import { useApi } from '../useApi';
 import { toast, write } from '../ui';
 import { Lines, Rows, Text, useBuffer } from '../components/kit';
 import { openCard } from './CardDrawer';
+import { DeriveBtn } from './Phase4';
 
 /** Strategy map: vision on top; one row per goal with its items over the quarters; principles, non-goals and off-strategy work */
 export function StrategyView() {
@@ -23,7 +24,7 @@ export function StrategyView() {
     <div className="stats static"><span><b>{on}%</b> of roadmap work serves a goal</span><span><b>{s.goals.length}</b> goals</span><span><b>{moments.length}</b> marketable moments</span><span><b>{off.length}</b> off strategy</span></div>
     <div className="smwrap"><div className="smrow head" style={{ gridTemplateColumns: `260px repeat(${qs.length}, minmax(140px,1fr))` }}><div className="smg kick">Goal → delivery</div>{qs.map(q => <div key={q} className={`smq${q === now ? ' now' : ''}`}>{qLabel(q)}</div>)}</div>
       {s.goals.map(g => { const cs = caps.filter(c => c.goal === g.id); const done = cs.filter(c => c.status === 'done').length;
-        return <Row key={g.id} cs={cs} title={<><span className="gnum">{g.id}</span><b>{g.title}</b></>} sub={<><p className="hint">{g.outcome}</p><p className="hint"><b>Measure</b> {g.measure}{g.target ? ` · target ${g.target}` : ''}{g.by ? ` by ${g.by}` : ''}</p><div className="bar" role="img" aria-label={`${done} of ${cs.length} done`}><span style={{ width: `${cs.length ? 100 * done / cs.length : 0}%` }} /></div><p className="hint">{cs.length} items · {done} done</p></>} />; })}
+        return <Row key={g.id} cs={cs} title={<><span className="gnum">{g.id}</span><b>{g.title}</b></>} sub={<><p className="hint">{g.outcome}</p><p className="hint"><b>Measure</b> {g.measure}{g.target ? ` · target ${g.target}` : ''}{g.by ? ` by ${g.by}` : ''}</p><div className="bar" role="img" aria-label={`${done} of ${cs.length} done`}><span style={{ width: `${cs.length ? 100 * done / cs.length : 0}%` }} /></div><p className="hint">{cs.length} items · {done} done</p><DeriveBtn g={g} /></>} />; })}
       {off.length > 0 && <Row off cs={off} title={<b>Off strategy</b>} sub={<p className="hint">Link each to a goal, or keep it as a conscious exception.</p>} />}</div>
     <div className="grid2"><div><h3>Principles</h3><ul>{s.principles.map(p => <li key={p}>{p}</li>)}</ul></div><div><h3>Not our goals</h3><ul>{s.nonGoals.map(p => <li key={p}>{p}</li>)}</ul></div></div>
     <p className="hint legend"><span className="smchip s-done">done</span> <span className="smchip s-dev">in development</span> <span className="smchip s-backlog">planned</span> <span className="smchip s-blocked">blocked</span> <span className="smchip mo">◆ marketable moment</span></p>

@@ -7,9 +7,10 @@ import { Tabs, rid } from '../components/kit';
 import { openCard } from './CardDrawer';
 import { conceptLink } from './Concepts';
 import { DepFinder } from './Phase3';
+import { ExtList } from './Phase4';
 
-type T = 'map' | 'items';
-export function DependenciesView() { const [t, setT] = useState<T>('map'); return <section className="view"><div className="vrow"><h1>Dependencies</h1><span className="sp" /><DepFinder /></div><Tabs<T> tabs={[['map', 'Concept map'], ['items', 'Item dependencies']]} cur={t} onPick={setT} label="Dependency views" />{t === 'map' ? <GraphMap /> : <ItemDeps />}</section>; }
+type T = 'map' | 'items' | 'ext';
+export function DependenciesView() { const [t, setT] = useState<T>('map'); return <section className="view"><div className="vrow"><h1>Dependencies</h1><span className="sp" /><DepFinder /></div><Tabs<T> tabs={[['map', 'Concept map'], ['items', 'Item dependencies'], ['ext', 'External']]} cur={t} onPick={setT} label="Dependency views" />{t === 'map' ? <GraphMap /> : t === 'items' ? <ItemDeps /> : <ExtList />}</section>; }
 const W = 200, H = 56;
 function GraphMap() {
   const a = useApi(); const g = a.data.graph.get('main'); const ro = !a.canWrite;

@@ -42,7 +42,21 @@ export interface Concept extends Rec {
   vision: string; elements: Element[]; flow: string[]; notDoing: string[];
   deliverables: Deliverable[]; followOns: { id: string; title: string; desc: string; value: string; prereq: string }[];
   external: string[]; legal: { state: LegalState; notes: string }; questions: Question[];
+  onepager?: OnePager; mockups?: Mockup[];
 }
+/** one-page summary of a concept: six boxes with short bullets; AI or rule-based, marked until reviewed */
+export interface OnePager { title: string; meta: string; stats: { k: string; v: string; src?: string }[]; boxes: { h: string; items: string[] }[]; engine: 'rules' | 'ai'; ai: boolean; at: string }
+/** a screen sketch for a concept element or a capability; drawn from a block list, never an image */
+export type MockBlock = { t: 'title' | 'text' | 'button' | 'input' | 'list' | 'card' | 'tabs' | 'notice' | 'image'; text?: string; items?: string[] };
+export interface MockScreen { title: string; blocks: MockBlock[] }
+export interface Mockup { id: string; target: { type: 'element' | 'card'; id: string }; platform: 'mobile' | 'web'; screens: MockScreen[]; note: string; engine: 'rules' | 'ai'; ai: boolean; at: string; by: string; color: boolean }
+/** workspace settings (collection 'settings'): design system for mockups, one-pager box titles */
+export interface DesignSystem extends Rec { name: string; brand: string; text: string; colors: Partial<Record<'primary' | 'background' | 'text' | 'muted' | 'line' | 'surface', string>>; font: string; radius: string; nav: string[]; menu: string[] }
+export interface OnePagerTemplate extends Rec { boxes: string[] }
+export const EXT_TYPES = ['Development', 'Decision', 'Service / data', 'Contract', 'Other'] as const;
+export type Exposure = '' | 'high' | 'mid' | 'low';
+/** a dependency on another organisation; exposure is a human decision with a reason, the AI only proposes */
+export interface ExtDep extends Rec { name: string; org: string; type: string; desc: string; due: string; status: string; exposure: Exposure; exposureWhy: string; aiExposure?: { level: Exposure; why: string }; cards: string[]; concepts: string[]; goals: string[]; decisions: string[]; contact: string; evidence: string }
 export const DECISION_STATUS = ['Planned', 'In preparation', 'Awaiting decision', 'Accepted', 'Rejected', 'Obsolete'] as const;
 export type DecisionStatus = typeof DECISION_STATUS[number];
 export interface Decision extends Rec {
@@ -60,14 +74,14 @@ export interface Graph extends Rec { nodes: GraphNode[]; edges: GraphEdge[] }
 export interface LogEntry { id: string; at: string; by: string; col: string; recId: string; title: string; action: 'create' | 'update' | 'delete' | 'restore' | 'move' | 'system'; changes?: { field: string; from: unknown; to: unknown }[]; reason?: string }
 export interface TrashItem { id: string; col: string; rec: Rec & Record<string, unknown>; at: string; by: string }
 
-export const AI_TASKS = ['capability_writer', 'splitter', 'legal', 'decision_prep', 'decision_update', 'pi_scope', 'moments', 'dependencies', 'field'] as const;
+export const AI_TASKS = ['capability_writer', 'splitter', 'legal', 'decision_prep', 'decision_update', 'pi_scope', 'moments', 'dependencies', 'field', 'exposure', 'mockup', 'one_pager', 'concept_from_text', 'derive'] as const;
 export type AiTask = typeof AI_TASKS[number];
 export interface Feedback { at: string; by: string; reasons: string[]; note: string; excerpt: string; applied: boolean }
 export interface Skill extends Rec { title: string; where: string; text: string; examples: string[]; feedback: Feedback[] }
 export interface PiObjective { title: string; context: string; caps: string[]; krs: { t: string; status: 'source' | 'proposal' | 'approved' }[]; prio: string; deps: string; deadline: string; clarify: string; goal: string }
 export interface PiScope extends Rec { pi: Quarter; objectives: PiObjective[]; engine: 'rules' | 'ai'; history: { at: string; by: string; request: string; changes: string[] }[] }
 export interface Moment { title: string; outcome: string; cardId: string; q: Quarter; surface: string }
-export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy', 'proposals', 'graph', 'skills', 'piscopes'] as const;
+export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy', 'proposals', 'graph', 'skills', 'piscopes', 'extdeps', 'settings'] as const;
 export type Collection = typeof COLLECTIONS[number];
 
 export interface Me { role: Role; name: string; writeAccess: 'all' | 'admin'; version: string; ai?: boolean; jira?: boolean }

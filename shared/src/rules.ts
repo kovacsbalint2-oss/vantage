@@ -1,5 +1,5 @@
-import type { Card, Concept, Decision, Quarter } from './types.js';
-import { qAdd, qIdx, qLabel, qNow } from './quarters.js';
+import type { Card, Concept, Decision, ExtDep, Quarter } from './types.js';
+import { isQ, qAdd, qIdx, qLabel, qNow, qStartMonth } from './quarters.js';
 /** Deterministic rules (no AI): deliverable periods, decision deadlines, lateness and priority. */
 
 /** a deliverable's period comes from its bound capabilities; without any, the planned quarter stays (marked planned) */
@@ -49,4 +49,24 @@ export function decisionCleanup(decs: Decision[], cards: Map<string, Card>, conc
     else if (d.decided?.text) out.push({ id: d.id, to: 'Accepted', why: 'a decision text is recorded but the status is still open' });
   });
   return out;
+}
+
+/** expected delivery of an external dependency as YYYY-MM: a quarter means its last month; a year means December */
+export function extDueMonth(due: string): string {
+  const s = String(due || '').trim(); if (!s) return '';
+  let m = /^(\d{2})Q([1-4])$/i.exec(s) || /^20(\d{2})\s*Q([1-4])$/i.exec(s); if (m) return `20${m[1]}-${String(+m[2] * 3).padStart(2, '0')}`;
+  m = /^(20\d{2})[-./\s]+(\d{1,2})/.exec(s); if (m && +m[2] >= 1 && +m[2] <= 12) return `${m[1]}-${String(+m[2]).padStart(2, '0')}`;
+  m = /^(20\d{2})$/.exec(s); if (m) return `${m[1]}-12`;
+  return '';
+}
+/** roadmap items an external dependency touches: linked directly or through a linked concept (moments excluded) */
+export function extItems(x: ExtDep, cards: Map<string, Card> | Card[]): Card[] {
+  const all = Array.isArray(cards) ? cards : [...cards.values()]; const ids = new Set(x.cards);
+  return all.filter(c => c.kind !== 'moment' && (ids.has(c.id) || c.concepts.some(k => x.concepts.includes(k))));
+}
+/** timing conflict (no AI): expected later than the start of the earliest unfinished affected item */
+export function extConflict(x: ExtDep, cards: Map<string, Card> | Card[]): { due: string; start: string; card: Card } | null {
+  const due = extDueMonth(x.due); if (!due) return null;
+  const open = extItems(x, cards).filter(c => c.status !== 'done' && isQ(c.q)).sort((a, b) => qIdx(a.q) - qIdx(b.q)); const c = open[0]; if (!c) return null;
+  const start = qStartMonth(c.q); return due > start ? { due, start, card: c } : null;
 }

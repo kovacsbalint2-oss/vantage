@@ -6,6 +6,7 @@ import { openModal, toast, write } from '../ui';
 import { openCard } from './CardDrawer';
 import { DiscoveryView, StrategicView, TimelineView } from './RoadmapViews';
 import { Tabs } from '../components/kit';
+import { ExtBadge } from './Phase4';
 type RV = 'delivery' | 'strategic' | 'discovery' | 'timeline';
 
 const HKEY = 'vantage-horizon';
@@ -79,7 +80,7 @@ function CardTile({ c, lane }: { c: Card; lane: string | null }) {
   return <article className={`card k-${c.kind} s-${c.status}`} draggable={a.canWrite} onDragStart={e => { e.dataTransfer.setData('text/vantage-card', c.id); e.dataTransfer.setData('text/vantage-lane', lane || ''); e.dataTransfer.effectAllowed = 'move'; }}>
     <button type="button" className="ct" onClick={() => openCard(c.id)}>{c.kind === 'moment' && <span className="dia" aria-hidden="true">◆ </span>}{c.title}</button>
     <div className="cmeta">
-      {c.kind !== 'moment' && <StatusChip c={c} />}
+      {c.kind !== 'moment' && <StatusChip c={c} />}<ExtBadge c={c} />
       {goal && <span className="gchip" title={goal.title}>{goal.id}</span>}
       {c.concepts.slice(0, 1).map(k => <span key={k} className="tag">{a.data.concepts.get(k)?.title}</span>)}
       {c.lanes.length > 1 && <span className="tag" title={c.lanes.map(id => a.data.lanes.get(id)?.name).join(', ')}>{c.lanes.length} lanes</span>}

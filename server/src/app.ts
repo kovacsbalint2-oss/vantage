@@ -11,7 +11,7 @@ import { buildTask, callModel, ensureSkills, improvePrompt, parseJson, type AiCf
 import { executiveHtml, integrity, integrityCsv } from './export.js';
 import { jiraExport, jiraImport, jiraOn, type JiraCfg } from './jira.js';
 import { piDraft } from './pi.js';
-import { AI_TASKS, isQ, type AiTask, type Card, type Feedback, type ProposalItem, type Skill } from '@vantage/shared';
+import { AI_TASKS, cleanScreens, isQ, type AiTask, type Card, type Feedback, type ProposalItem, type Skill } from '@vantage/shared';
 
 export const VERSION = '0.1.0';
 export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean; ai?: AiCfg; jira?: JiraCfg }
@@ -42,6 +42,8 @@ export async function build(cfg: Cfg) {
   app.post('/api/ai/:task', async r => { const t = (r.params as { task: string }).task as AiTask; if (!AI_TASKS.includes(t)) throw new WriteError(404, 'unknown AI task'); const by = writer(r, true);
     const p = (r.body || {}) as Record<string, string>; const { user, mockOf } = buildTask(store, t, p); const out = await run(user, mockOf);
     store.logSystem(by, `AI: ${t}`, p.cardId || p.decisionId || p.pi || '');
+    if (t === 'exposure') { if (!['high', 'mid', 'low'].includes(String(out.level))) throw new WriteError(502, 'The AI gave no usable exposure level.'); const x = store.get('extdeps', p.extId)!; store.update('extdeps', p.extId, { baseRev: x.rev, base: { aiExposure: x.aiExposure }, set: { aiExposure: { level: out.level, why: String(out.why || '') } }, reason: 'AI exposure proposal (not applied)' }, by); }
+    if (t === 'mockup') out.screens = cleanScreens(out.screens);
     if (t === 'legal' && out.suggested === 'green') { out.suggested = null; out.note = 'The AI suggested green; the system does not accept that — only a person sets green.'; }
     if (t === 'decision_update') { const d = store.get('decisions', p.decisionId)!; const allowed = new Set(['q', 'spec.goal', 'spec.scope', 'spec.ac', 'spec.out']);
       const items: ProposalItem[] = ((out.changes as { cardId: string; field: string; value: unknown; why: string }[]) || []).filter(x => store.get('cards', x.cardId) && allowed.has(x.field) && (x.field !== 'q' || isQ(x.value))).map(x => { const c = store.get('cards', x.cardId) as unknown as Card;

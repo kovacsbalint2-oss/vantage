@@ -6,6 +6,7 @@ import { confirmLeave, openModal, toast, write } from '../ui';
 import { Lines, Rows, Tabs, Text, rid, useBuffer } from '../components/kit';
 import { openCard } from './CardDrawer';
 import { openDecision } from './Decisions';
+import { ConceptFromText, ElementMocks, OnePagerPanel } from './Phase4';
 
 export const conceptLink = (id: string) => `#/concepts/${id}`;
 const useSub = () => { const get = () => location.hash.replace(/^#\/?/, '').split('/')[1] || ''; const [s, set] = useState(get); useEffect(() => { const h = () => set(get()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []); return s; };
@@ -23,7 +24,7 @@ function ConceptList() {
     : Object.entries(list.reduce<Record<string, Concept[]>>((m, c) => { const q = first(c.id); const k = q ? half(q) : 'Not scheduled'; (m[k] ||= []).push(c); return m; }, {})).sort();
   const swap = async (i: number, d: number) => { const x = list[i], y = list[i + d]; if (!y) return; await write(() => api.batch([{ col: 'concepts', id: x.id, set: { priority: y.priority }, reason: 'Priority order changed' }, { col: 'concepts', id: y.id, set: { priority: x.priority }, reason: 'Priority order changed' }])); };
   const add = async () => { const r = await write(() => api.create<Concept>('concepts', blankConcept(Math.max(0, ...list.map(c => c.priority)) + 1))); if (r) location.hash = conceptLink(r.id); };
-  return <section className="view"><header className="vrow"><h1>Concepts</h1><span className="sp" />{a.canWrite && <button type="button" className="btn pri sm" onClick={add}>+ New concept</button>}</header>
+  return <section className="view"><header className="vrow"><h1>Concepts</h1><span className="sp" /><ConceptFromText next={Math.max(0, ...list.map(c => c.priority)) + 1} />{a.canWrite && <button type="button" className="btn pri sm" onClick={add}>+ New concept</button>}</header>
     <p className="hint">What we build and why. The priority order is used by the strategic roadmap view, the service timeline and the exports.</p>
     <div className="tools" role="group" aria-label="Group by">{(['priority', 'status', 'half'] as const).map(g => <button key={g} type="button" className={`chipbtn${by === g ? ' on' : ''}`} onClick={() => setBy(g)}>{g === 'half' ? 'Half-year' : g === 'status' ? 'Status' : 'Priority'}</button>)}</div>
     {groups.map(([g, cs]) => <section key={g} className="cgroup"><h2>{g} <span className="hint">{cs.length}</span></h2><div className="clist">{cs.map(k => { const cs2 = cardsOf(k.id); const i = list.indexOf(k);
@@ -72,7 +73,7 @@ function ConceptPage({ id }: { id: string }) {
       {tab === 'schedule' && (edit ? <ScheduleEdit k={k} done={() => setEdit(false)} /> : <ScheduleView k={k} />)}
       {tab === 'followons' && (edit ? <FollowEdit k={k} done={() => setEdit(false)} /> : <FollowView k={k} />)}
       {tab === 'deps' && (edit ? <DepsEdit k={k} done={() => setEdit(false)} /> : <DepsView k={k} />)}
-      {tab === 'onepager' && <OnePager k={k} />}
+      {tab === 'onepager' && <OnePagerPanel k={k} fallback={<OnePager k={k} />} />}
     </div>
   </section>;
 }
@@ -102,7 +103,7 @@ function SummaryEdit({ k, done }: { k: Concept; done: () => void }) {
 const ROLE = { core: 'core', extension: 'extension', condition: 'precondition' } as const;
 function SolutionView({ k }: { k: Concept }) {
   return <><P t="Long-term vision"><Txt v={k.vision} /></P>
-    <P t="Service elements">{k.elements.length ? <div className="els">{k.elements.map(e => <article key={e.id} className="el"><h4>{e.name}</h4><p>{e.desc}</p><ul>{e.caps.map(x => { const c = api.data.cards.get(x.cardId); return c ? <li key={x.cardId}><button type="button" className="linkish" onClick={() => openCard(c.id)}>{c.title}</button> <span className="tag">{ROLE[x.role]}</span> <span className="hint">{qLabel(c.q)}</span></li> : null; })}{!e.caps.length && <li className="missing">No capability linked.</li>}</ul></article>)}</div> : <p className="missing">No service element yet.</p>}</P>
+    <P t="Service elements">{k.elements.length ? <div className="els">{k.elements.map(e => <article key={e.id} className="el"><h4>{e.name}</h4><p>{e.desc}</p><ElementMocks k={k} elId={e.id} /><ul>{e.caps.map(x => { const c = api.data.cards.get(x.cardId); return c ? <li key={x.cardId}><button type="button" className="linkish" onClick={() => openCard(c.id)}>{c.title}</button> <span className="tag">{ROLE[x.role]}</span> <span className="hint">{qLabel(c.q)}</span></li> : null; })}{!e.caps.length && <li className="missing">No capability linked.</li>}</ul></article>)}</div> : <p className="missing">No service element yet.</p>}</P>
     <P t="How it works">{k.flow.length ? <ol>{k.flow.map((x, i) => <li key={i}>{x}</li>)}</ol> : <p className="missing">No flow yet.</p>}</P>
     <P t="What it does not do">{k.notDoing.length ? <ul>{k.notDoing.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="missing">Not written yet.</p>}</P></>;
 }

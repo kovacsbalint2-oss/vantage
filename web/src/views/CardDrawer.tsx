@@ -5,6 +5,7 @@ import { useApi } from '../useApi';
 import { confirmLeave, openModal, setDirty, toast, write } from '../ui';
 import { ReasonForm, moveCard } from './Roadmap';
 import { AiFieldBtn, AiMarks, CardAi } from './CardAi';
+import { ExtForCard } from './Phase4';
 
 /* drawer state: which card is open */
 let openId: string | null = null; let focusTitle = false; const ls = new Set<() => void>(); let v = 0;
@@ -91,6 +92,7 @@ export function CardDrawer() {
         {!ro && <select aria-label="Add a prerequisite" value="" onChange={e => e.target.value && save({ prereqs: [...c.prereqs, e.target.value] }, `Prerequisite added: ${cards.get(e.target.value)?.title}`)}><option value="">+ Add a prerequisite…</option>{[...cards.values()].filter(x => x.id !== c.id && x.kind !== 'moment' && !c.prereqs.includes(x.id) && !x.prereqs.includes(c.id)).sort((x, y) => x.title.localeCompare(y.title)).map(x => <option key={x.id} value={x.id}>{x.title} ({qLabel(x.q)})</option>)}</select>}
         <h4>Builds on this</h4><ul className="deps">{dependents.map(d => <li key={d.id}><button type="button" className="linkish" onClick={() => openCard(d.id)}>{d.title}</button> <span className="hint">{qLabel(d.q)}</span></li>)}{!dependents.length && <li className="hint">None.</li>}</ul>
       </section>
+      <ExtForCard c={c} />
     </>}
     <section className="dsec"><h3>Review</h3>
       {c.review?.flagged ? <p className="warnline">To review{c.review.reason ? `: ${c.review.reason}` : ''}</p> : c.review?.by ? <p className="hint">Reviewed by {c.review.by}, {new Date(c.review.at || '').toLocaleDateString('en-GB')}</p> : <p className="hint">Not flagged.</p>}

@@ -1,4 +1,4 @@
-import { STATUS, decisionDue, decisionLate, decisionOpen, decisionPriority, deliverablePeriod, qAdd, qIdx, qLabel, qNow, qRange, type Card, type Concept, type Decision, type Lane, type Strategy } from '@vantage/shared';
+import { STATUS, decisionDue, decisionLate, decisionOpen, decisionPriority, deliverablePeriod, qAdd, qIdx, qLabel, qNow, qRange, extConflict, type ExtDep, type Card, type Concept, type Decision, type Lane, type Strategy } from '@vantage/shared';
 import type { Store } from './store.js';
 /** executive export: one read-only HTML file, tabs work without JavaScript (radio buttons + CSS), so it opens in mail previews and on phones */
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -12,6 +12,8 @@ export function integrity(store: Store): Check[] {
     if (c.kind === 'moment' && c.pair && !(c.pair.type === 'card' ? cards.has(c.pair.id) : cons.has(c.pair.id))) out.push({ level: 'FAIL', area: 'moments', text: `“${c.title}” is paired with a deleted record` });
     if ((c.ai || []).length) out.push({ level: 'WARN', area: 'AI', text: `“${c.title}” has AI-generated content not yet reviewed` }); });
   store.list('decisions').forEach(d0 => { const d = d0 as unknown as Decision; d.cards.filter(id => !cards.has(id)).forEach(id => out.push({ level: 'FAIL', area: 'decisions', text: `“${d.title}” links a deleted item (${id})` })); if (decisionLate(d, cards)) out.push({ level: 'WARN', area: 'decisions', text: `“${d.title}” is late` }); });
+  store.list('extdeps').forEach(x0 => { const x = x0 as unknown as ExtDep; x.cards.filter(id => !cards.has(id)).forEach(id => out.push({ level: 'WARN', area: 'external', text: `“${x.name}” links a deleted item (${id})` })); x.concepts.filter(id => !cons.has(id)).forEach(id => out.push({ level: 'WARN', area: 'external', text: `“${x.name}” links a deleted concept (${id})` }));
+    const k = extConflict(x, [...cards.values()]); if (k) out.push({ level: 'WARN', area: 'external', text: `“${x.name}” (${x.org}) is expected ${k.due}, after “${k.card.title}” starts (${k.start})` }); });
   if (!out.length) out.push({ level: 'PASS', area: 'all', text: 'No problem found.' }); return out;
 }
 export const integrityCsv = (cs: Check[]) => '﻿level,area,text\r\n' + cs.map(c => [c.level, c.area, c.text].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
