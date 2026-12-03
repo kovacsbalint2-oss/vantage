@@ -64,6 +64,7 @@ export class Store {
     try { return ops.map(o => this.update(o.col, o.id, o.patch, by, o.action)); }
     catch (e) { this.d.cols = JSON.parse(snap); this.d.seq = seq; this.d.log.length = logN; this.feed.length = feedN; throw e; }
   }
+  logSystem(by: string, title: string, reason: string) { this.addLog({ by, col: 'system', recId: '', title, action: 'system', reason }); this.touch(); }
   remove(col: Collection, id: string, by: string, reason?: string) {
     const cur = this.d.cols[col][id]; if (!cur) throw new WriteError(404, 'not found');
     delete this.d.cols[col][id]; this.d.trash.push({ id: newId('t'), col, rec: cur, at: now(), by });

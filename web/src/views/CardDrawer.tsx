@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useApi } from '../useApi';
 import { confirmLeave, openModal, setDirty, toast, write } from '../ui';
 import { ReasonForm, moveCard } from './Roadmap';
+import { AiFieldBtn, AiMarks, CardAi } from './CardAi';
 
 /* drawer state: which card is open */
 let openId: string | null = null; let focusTitle = false; const ls = new Set<() => void>(); let v = 0;
@@ -12,12 +13,12 @@ const useOpen = () => { useSyncExternalStore(f => { ls.add(f); return () => { ls
 
 const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
 /** a text field saved on blur; while typing it marks the page dirty */
-function Field({ id, label, value, onSave, area, list, ro, hint }: { id: string; label: string; value: string | string[]; onSave: (v: string | string[]) => void; area?: boolean; list?: boolean; ro?: boolean; hint?: string }) {
+function Field({ id, label, value, onSave, area, list, ro, hint, ai }: { id: string; label: string; value: string | string[]; onSave: (v: string | string[]) => void; area?: boolean; list?: boolean; ro?: boolean; hint?: string; ai?: React.ReactNode }) {
   const init = Array.isArray(value) ? value.join('\n') : value; const [t, setT] = useState(init);
   useEffect(() => { setT(init); setDirty(id, false); }, [init, id]);
   const save = () => { setDirty(id, false); if (t !== init) onSave(list ? lines(t) : t.trim()); };
   const common = { id, value: t, readOnly: ro, onChange: (e: { target: { value: string } }) => { setT(e.target.value); setDirty(id, e.target.value !== init); }, onBlur: save };
-  return <label className="field" htmlFor={id}>{label}{hint && <span className="hint"> {hint}</span>}{area || list ? <textarea rows={list ? Math.max(3, t.split('\n').length + 1) : 3} {...common} /> : <input {...common} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</label>;
+  return <label className="field" htmlFor={id}><span className="flab">{label}{hint && <span className="hint"> {hint}</span>}{ai}</span>{area || list ? <textarea rows={list ? Math.max(3, t.split('\n').length + 1) : 3} {...common} /> : <input {...common} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</label>;
 }
 
 export function CardDrawer() {
@@ -47,6 +48,7 @@ export function CardDrawer() {
     <div className="dhead"><span className="kick">{moment ? 'Marketable moment' : c.kind === 'improvement' ? 'Service improvement' : 'Capability'}</span><button type="button" className="x" onClick={() => openCard(null)} aria-label="Close">✕</button></div>
     <h2 id="cd-title-h" className="vh">{c.title}</h2>
     <Field id="cd-title" label="Title" value={c.title} ro={ro} onSave={val => save({ title: val as string })} />
+    <CardAi c={c} /><AiMarks c={c} />
     <div className="row">
       <label className="field">Quarter<select value={c.q} disabled={ro} onChange={e => moveCard(c, e.target.value, c.lanes)}>{quarters.map(q => <option key={q} value={q}>{qLabel(q)}</option>)}</select></label>
       {!moment && <label className="field">Status<select value={c.status} disabled={ro} onChange={async e => { const s = e.target.value as Card['status']; if (s === 'blocked') { const r = await openModal<string>(close => <ReasonForm title="Why is it blocked?" onDone={close} />); if (r) save({ status: s, blockedReason: r }, r); } else save({ status: s }); }}>{STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
@@ -67,13 +69,13 @@ export function CardDrawer() {
       {a.me.role === 'admin' && <label className="chk"><input type="checkbox" checked={!!c.expedited} onChange={e => save({ expedited: e.target.checked }, e.target.checked ? 'Marked expedited' : 'Expedited mark removed')} /> Expedited (also shown in the Expedited lane)</label>}
 
       <section className="dsec"><h3>Capability specification</h3>
-        <Field id="cd-goal" label="Goal" area value={c.spec.goal} ro={ro} onSave={spec('goal')} />
-        <Field id="cd-why" label="Why are we doing this?" area value={c.spec.why} ro={ro} onSave={spec('why')} />
-        <Field id="cd-who" label="Who is it for?" value={c.spec.who} ro={ro} onSave={spec('who')} />
-        <Field id="cd-scope" label="Scope" hint="one item per line" list value={c.spec.scope} ro={ro} onSave={spec('scope')} />
-        <Field id="cd-ac" label="Acceptance criteria" hint="one per line, testable" list value={c.spec.ac} ro={ro} onSave={spec('ac')} />
-        <Field id="cd-succ" label="Success criteria" hint="one per line" list value={c.spec.success} ro={ro} onSave={spec('success')} />
-        <Field id="cd-out2" label="Out of scope / to clarify" hint="one per line" list value={c.spec.out} ro={ro} onSave={spec('out')} />
+        <Field id="cd-goal" label="Goal" area value={c.spec.goal} ro={ro} onSave={spec('goal')} ai={<AiFieldBtn c={c} path="spec.goal" label="Goal" />} />
+        <Field id="cd-why" label="Why are we doing this?" area value={c.spec.why} ro={ro} onSave={spec('why')} ai={<AiFieldBtn c={c} path="spec.why" label="Why are we doing this?" />} />
+        <Field id="cd-who" label="Who is it for?" value={c.spec.who} ro={ro} onSave={spec('who')} ai={<AiFieldBtn c={c} path="spec.who" label="Who is it for?" />} />
+        <Field id="cd-scope" label="Scope" hint="one item per line" list value={c.spec.scope} ro={ro} onSave={spec('scope')} ai={<AiFieldBtn c={c} path="spec.scope" label="Scope" />} />
+        <Field id="cd-ac" label="Acceptance criteria" hint="one per line, testable" list value={c.spec.ac} ro={ro} onSave={spec('ac')} ai={<AiFieldBtn c={c} path="spec.ac" label="Acceptance criteria" />} />
+        <Field id="cd-succ" label="Success criteria" hint="one per line" list value={c.spec.success} ro={ro} onSave={spec('success')} ai={<AiFieldBtn c={c} path="spec.success" label="Success criteria" />} />
+        <Field id="cd-out2" label="Out of scope / to clarify" hint="one per line" list value={c.spec.out} ro={ro} onSave={spec('out')} ai={<AiFieldBtn c={c} path="spec.out" label="Out of scope / to clarify" />} />
         <Field id="cd-notes" label="Notes and links" area value={c.spec.notes} ro={ro} onSave={spec('notes')} />
       </section>
       <section className="dsec"><h3>Legal readiness</h3>

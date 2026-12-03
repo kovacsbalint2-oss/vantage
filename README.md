@@ -8,7 +8,7 @@ This is the TypeScript client–server version (Node + React). It is built in ph
 |---|---|---|
 | 1 | Server, shared data store with field-level merge, roles, log, trash, snapshots, Roadmap (delivery grid), capability details, search, admin | **done** |
 | 2 | Strategy map and editing; roadmap views (strategic, discovery, service timeline); concepts (six tabs, deliverables bound to capabilities with computed periods, shifting with impact, versions, delete with a summary); decisions (register, decision roadmap with deadline rule, questions to decide, preparation, recording, delay scenarios, clean-up suggestions); proposals with admin approval and undo; concept dependency map | **done** |
-| 3 | AI through the server (capability writer, splitter, decision preparation and roadmap updates, PI Input Scope, marketable moment refresh, skills and feedback), exports (executive HTML without JS, concept HTML), Jira | next |
+| 3 | AI through the server (capability writer, splitter, legal assessment, per-field change, decision preparation and roadmap update proposals, PI input scope, marketable moments, dependency finder, AI guidelines with team feedback); PI scope export (Confluence, Word, PDF); executive HTML export behind an integrity check; Jira export and import; What’s new and Help | **done** |
 
 ## Run
 
@@ -24,6 +24,18 @@ Open http://localhost:8080. An empty data directory starts with a sample workspa
 Development: `npm run dev -w server` (port 8080) and `npm run dev -w web` (Vite, proxies `/api`).
 
 Docker: `docker build -t vantage . && docker run -p 8080:8080 -v vantage-data:/data -e ADMIN_PASSWORD=… -e SESSION_SECRET=… vantage`
+
+## AI and Jira
+
+AI runs on the server only, for admins. Every answer is a proposal a person reviews; accepted AI text stays marked until someone marks it reviewed or discards it (the previous value is kept). Green legal status is never suggested. Rejected answers ask for a reason; the feedback goes to the feature's guideline and is sent with its next calls.
+
+| Variable | Meaning |
+|---|---|
+| `AI_PROVIDER` | `anthropic`, `openai` (any OpenAI-compatible endpoint), `mock` (fixed sample answers, for tests) or empty (AI off) |
+| `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | key, model (default `claude-sonnet-5-5`), endpoint for the OpenAI-compatible provider |
+| `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT`, `JIRA_ISSUE_TYPE` | Jira Cloud connection; without them the Jira tools say Jira is not configured |
+
+Tested with the mock provider and a fake Jira server only; check a real model and a real Jira project before relying on them.
 
 ## Roles
 
@@ -53,4 +65,5 @@ The server checks every write; hiding a button is never the only protection.
 npm test                                   # unit and API tests (vitest)
 node tests/e2e/smoke.mjs http://localhost:8080   # browser smoke test (needs playwright)
 node tests/e2e/phase2.mjs http://localhost:8080  # concepts, decisions, proposals, map (fresh sample data, ADMIN_PASSWORD=test)
+node tests/e2e/phase3.mjs http://localhost:8080  # AI features, PI scope, guidelines, admin tools (also AI_PROVIDER=mock)
 ```

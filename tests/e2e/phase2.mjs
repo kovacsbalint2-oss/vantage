@@ -15,7 +15,7 @@ ok('timeline rows', (await p.$$('.tlr')).length === 3);
 await p.goto(base + '/#/concepts'); await p.waitForSelector('.ccard'); await shot('concepts');
 await p.click('.ccard a:has-text("Plug & Charge")'); await p.waitForSelector('.chead');
 for (const t of ['Executive summary', 'Proposed solution', 'Schedule', 'Follow-on solutions', 'Dependencies and legal', 'One-pager']) { await p.click(`.tabs button:has-text("${t}")`); await p.waitForTimeout(200); await shot('c-' + t.split(' ')[0].toLowerCase()); }
-await p.click('.tabs button:has-text("Executive summary")'); await p.click('.tabp .edit'); await p.fill('.cedit input >> nth=1', 'Plug in, walk away.'); await p.click('.cedit .btn.pri'); await p.waitForSelector('.pill');
+await p.click('.tabs button:has-text("Executive summary")'); await p.click('.tabp .edit'); await p.fill('.cedit input >> nth=1', 'Plug in, walk away.'); await p.click('.cedit .btn.pri'); await p.waitForSelector('.pill:has-text("walk away")', { timeout: 5000 }).catch(() => {});
 ok('concept summary saved', (await p.textContent('.pill')).includes('walk away'));
 await p.click('.tabs button:has-text("Schedule")'); await p.click('.deliv >> nth=0 >> text=Shift…'); await p.selectOption('.modal select', '1'); await p.fill('.modal textarea', 'Authority later'); await shot('shift'); await p.click('.modal .btn.pri'); await p.waitForTimeout(500);
 ok('deliverable shifted, log has reason', (await (await fetch(base + '/api/log')).json()).some(e => (e.reason || '').includes('Authority later')));

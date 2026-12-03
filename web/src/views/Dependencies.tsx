@@ -6,9 +6,10 @@ import { openModal, toast, write } from '../ui';
 import { Tabs, rid } from '../components/kit';
 import { openCard } from './CardDrawer';
 import { conceptLink } from './Concepts';
+import { DepFinder } from './Phase3';
 
 type T = 'map' | 'items';
-export function DependenciesView() { const [t, setT] = useState<T>('map'); return <section className="view"><h1>Dependencies</h1><Tabs<T> tabs={[['map', 'Concept map'], ['items', 'Item dependencies']]} cur={t} onPick={setT} label="Dependency views" />{t === 'map' ? <GraphMap /> : <ItemDeps />}</section>; }
+export function DependenciesView() { const [t, setT] = useState<T>('map'); return <section className="view"><div className="vrow"><h1>Dependencies</h1><span className="sp" /><DepFinder /></div><Tabs<T> tabs={[['map', 'Concept map'], ['items', 'Item dependencies']]} cur={t} onPick={setT} label="Dependency views" />{t === 'map' ? <GraphMap /> : <ItemDeps />}</section>; }
 const W = 200, H = 56;
 function GraphMap() {
   const a = useApi(); const g = a.data.graph.get('main'); const ro = !a.canWrite;

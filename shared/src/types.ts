@@ -22,7 +22,8 @@ export interface Card extends Rec {
   expedited?: boolean;
   review?: { flagged: boolean; reason?: string; by?: string; at?: string };
   jira?: { key: string; syncedAt?: string };
-  ai?: string[]; // fields filled by AI, awaiting review
+  ai?: string[]; // fields filled by AI, awaiting review (e.g. 'spec.goal')
+  aiPrev?: Record<string, unknown>; // value before the AI change, restored by “Discard”
   order?: number;
 }
 export interface Goal { id: string; title: string; outcome: string; measure: string; target?: string; by?: string }
@@ -51,17 +52,24 @@ export interface Decision extends Rec {
   prep?: { context: string; situation: string; options: { text: string; pro: string; con: string }[] };
   decided?: { text: string; option: string; at: string; by: string };
 }
-export interface ProposalItem { op: 'move'; cardId: string; from: Quarter; to: Quarter; reason: string; sel: boolean }
-export interface Proposal extends Rec { title: string; summary: string; source: string; items: ProposalItem[]; status: 'pending' | 'applied' | 'rejected' | 'undone'; decidedBy?: string; decidedAt?: string; undo?: { cardId: string; q: Quarter; rev: number }[] }
+export type ProposalItem = { op: 'move'; cardId: string; from: Quarter; to: Quarter; reason: string; sel: boolean } | { op: 'field'; cardId: string; field: string; from: unknown; to: unknown; reason: string; sel: boolean };
+export interface Proposal extends Rec { title: string; summary: string; source: string; items: ProposalItem[]; status: 'pending' | 'applied' | 'rejected' | 'undone'; decidedBy?: string; decidedAt?: string; undo?: { cardId: string; set: Record<string, unknown> }[] }
 export interface GraphNode { id: string; ref?: { type: 'concept' | 'card'; id: string }; label: string; x: number; y: number; kind: 'concept' | 'external' | 'note' }
 export interface GraphEdge { id: string; a: string; b: string; kind: 'prerequisite' | 'related'; label: string }
 export interface Graph extends Rec { nodes: GraphNode[]; edges: GraphEdge[] }
 export interface LogEntry { id: string; at: string; by: string; col: string; recId: string; title: string; action: 'create' | 'update' | 'delete' | 'restore' | 'move' | 'system'; changes?: { field: string; from: unknown; to: unknown }[]; reason?: string }
 export interface TrashItem { id: string; col: string; rec: Rec & Record<string, unknown>; at: string; by: string }
 
-export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy', 'proposals', 'graph'] as const;
+export const AI_TASKS = ['capability_writer', 'splitter', 'legal', 'decision_prep', 'decision_update', 'pi_scope', 'moments', 'dependencies', 'field'] as const;
+export type AiTask = typeof AI_TASKS[number];
+export interface Feedback { at: string; by: string; reasons: string[]; note: string; excerpt: string; applied: boolean }
+export interface Skill extends Rec { title: string; where: string; text: string; examples: string[]; feedback: Feedback[] }
+export interface PiObjective { title: string; context: string; caps: string[]; krs: { t: string; status: 'source' | 'proposal' | 'approved' }[]; prio: string; deps: string; deadline: string; clarify: string; goal: string }
+export interface PiScope extends Rec { pi: Quarter; objectives: PiObjective[]; engine: 'rules' | 'ai'; history: { at: string; by: string; request: string; changes: string[] }[] }
+export interface Moment { title: string; outcome: string; cardId: string; q: Quarter; surface: string }
+export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy', 'proposals', 'graph', 'skills', 'piscopes'] as const;
 export type Collection = typeof COLLECTIONS[number];
 
-export interface Me { role: Role; name: string; writeAccess: 'all' | 'admin'; version: string }
+export interface Me { role: Role; name: string; writeAccess: 'all' | 'admin'; version: string; ai?: boolean; jira?: boolean }
 export interface Patch { baseRev: number; base: Record<string, unknown>; set: Record<string, unknown>; reason?: string; force?: string[] }
 export interface Conflict { field: string; base: unknown; theirs: unknown; mine: unknown }

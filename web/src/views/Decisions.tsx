@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { DECISION_STATUS, decisionBlocks, decisionCleanup, decisionDue, decisionItems, decisionLate, decisionOpen, decisionPriority, qAdd, qIdx, qLabel, qNow, type Concept, type Decision, type Proposal } from '@vantage/shared';
 import { api } from '../api';
 import { useApi } from '../useApi';
+import { aiFeedback, aiReady, runAi } from '../aiui';
 import { openModal, toast, write } from '../ui';
 import { Text, Tabs, useBuffer } from '../components/kit';
 import { openCard } from './CardDrawer';
@@ -97,7 +98,7 @@ function DecisionForm({ d }: { d: Decision }) {
     <fieldset className="field"><legend>Strategic goals</legend><div className="checks">{goals.map(g => <label key={g.id}><input type="checkbox" disabled={ro} checked={v.goals.includes(g.id)} onChange={e => set({ goals: e.target.checked ? [...v.goals, g.id] : v.goals.filter(x => x !== g.id) })} /> {g.id} {g.title}</label>)}</div></fieldset>
     {!ro && <div className="acts sticky"><button type="button" className="btn danger" onClick={del}>Delete</button><span className="sp" /><button type="button" className="btn ghost" disabled={!changed} onClick={reset}>Undo changes</button><button type="button" className="btn pri" disabled={!changed} onClick={save}>Save</button></div>}
     <section className="dsec"><h3>Decision preparation</h3><Prep d={d} ro={ro} /></section>
-    <section className="dsec"><h3>Record the decision</h3>{d.decided ? <p><b>Decided</b> {new Date(d.decided.at).toLocaleDateString('en-GB')} by {d.decided.by}: {d.decided.text}{d.decided.option ? ` (option: ${d.decided.option})` : ''}</p> : <p className="hint">Not decided yet.</p>}{!ro && <button type="button" className="btn sm" onClick={() => recordDecision(d)}>Record decision…</button>}</section>
+    <section className="dsec"><h3>Record the decision</h3>{d.decided ? <p><b>Decided</b> {new Date(d.decided.at).toLocaleDateString('en-GB')} by {d.decided.by}: {d.decided.text}{d.decided.option ? ` (option: ${d.decided.option})` : ''}</p> : <p className="hint">Not decided yet.</p>}{!ro && <button type="button" className="btn sm" onClick={() => recordDecision(d)}>Record decision…</button>}{d.decided && aiReady() && <button type="button" className="btn sm ai" onClick={() => proposeUpdates(d.id)}>✦ Propose roadmap updates</button>}</section>
     <section className="dsec"><h3>If the decision is late</h3><p className="hint">What slips if the decision comes later. A scenario becomes a proposal that an admin approves.</p>{!ro && items.length > 0 && <button type="button" className="btn sm" onClick={() => delayScenario(d)}>Delay scenario…</button>}{!items.length && <p className="hint">No linked item.</p>}</section>
   </aside>;
 }
@@ -105,15 +106,21 @@ function Prep({ d, ro }: { d: Decision; ro: boolean }) {
   const init = d.prep || { context: '', situation: '', options: [] }; const [p, setP, changed] = useBuffer(init, `prep-${d.id}`);
   return <><Text area label="Context" value={p.context} ro={ro} onChange={t => setP({ ...p, context: t })} /><Text area label="Decision situation" value={p.situation} ro={ro} onChange={t => setP({ ...p, situation: t })} />
     {p.options.map((o, i) => <div key={i} className="opt"><Text label={`Option ${i + 1}`} value={o.text} ro={ro} onChange={t => setP({ ...p, options: p.options.map((x, j) => j === i ? { ...x, text: t } : x) })} /><div className="grid2"><Text area label="For" value={o.pro} ro={ro} onChange={t => setP({ ...p, options: p.options.map((x, j) => j === i ? { ...x, pro: t } : x) })} /><Text area label="Against" value={o.con} ro={ro} onChange={t => setP({ ...p, options: p.options.map((x, j) => j === i ? { ...x, con: t } : x) })} /></div>{!ro && <button type="button" className="linkish" onClick={() => setP({ ...p, options: p.options.filter((_, j) => j !== i) })}>Remove option</button>}</div>)}
-    {!ro && <div className="vrow"><button type="button" className="btn sm ghost" onClick={() => setP({ ...p, options: [...p.options, { text: '', pro: '', con: '' }] })}>+ Option</button><span className="sp" /><button type="button" className="btn sm pri" disabled={!changed} onClick={async () => { if (await write(f => api.patch<Decision>('decisions', d.id, { prep: p }, 'Decision preparation edited', f))) toast('Saved.'); }}>Save preparation</button></div>}</>;
+    {!ro && <div className="vrow"><button type="button" className="btn sm ghost" onClick={() => setP({ ...p, options: [...p.options, { text: '', pro: '', con: '' }] })}>+ Option</button>{aiReady() && <button type="button" className="btn sm ai" onClick={async () => { const r = await runAi<typeof init>('decision_prep', { decisionId: d.id }); if (r) { setP({ context: r.context || '', situation: r.situation || '', options: (r.options || []).map(o => ({ text: o.text || '', pro: o.pro || '', con: o.con || '' })) }); toast('Draft filled in. Review it, then save — or press Discard draft.'); } }}>✦ Prepare</button>}{changed && aiReady() && <button type="button" className="btn sm ghost" onClick={() => { setP(init); aiFeedback('decision_prep', d.title); }}>Discard draft</button>}<span className="sp" /><button type="button" className="btn sm pri" disabled={!changed} onClick={async () => { if (await write(f => api.patch<Decision>('decisions', d.id, { prep: p }, 'Decision preparation edited', f))) toast('Saved.'); }}>Save preparation</button></div>}</>;
 }
 async function recordDecision(d: Decision) {
   const r = await openModal<{ text: string; option: string }>(close => <form onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); close({ text: String(f.get('t')).trim(), option: String(f.get('o') || '') }); }}><h3>Record decision</h3>
     <label className="field">What was decided, by whom, on what condition<textarea name="t" rows={4} required autoFocus /></label>
     {(d.prep?.options || []).length > 0 && <label className="field">Chosen option<select name="o"><option value="">—</option>{d.prep!.options.map((o, i) => <option key={i} value={o.text}>{o.text}</option>)}</select></label>}
-    <p className="hint">The status becomes Accepted. Roadmap updates that follow from the decision are proposed with AI in a later release; until then, move the affected items with a reason.</p>
+    <p className="hint">The status becomes Accepted.{aiReady() ? ' Then the AI proposes the roadmap updates that follow; an admin approves them under Proposals.' : ' Move the affected items with a reason, or ask an admin to propose the updates with AI.'}</p>
     <div className="acts"><button type="button" className="btn ghost" onClick={() => close()}>Cancel</button><button className="btn pri">Record</button></div></form>);
-  if (!r) return; if (await write(f => api.patch<Decision>('decisions', d.id, { status: 'Accepted', decided: { ...r, at: new Date().toISOString(), by: api.name } }, `Decision recorded: ${r.text}`, f))) toast('Decision recorded.');
+  if (!r) return; if (!(await write(f => api.patch<Decision>('decisions', d.id, { status: 'Accepted', decided: { ...r, at: new Date().toISOString(), by: api.name } }, `Decision recorded: ${r.text}`, f)))) return; toast('Decision recorded.');
+  if (aiReady()) await proposeUpdates(d.id, r.text);
+}
+export async function proposeUpdates(id: string, text?: string) {
+  const res = await runAi<{ summary?: string; proposal: Proposal | null; note?: string }>('decision_update', { decisionId: id, ...(text ? { text } : {}) }); if (!res) return;
+  if (!res.proposal) { toast(res.note || 'The decision does not need a roadmap update.'); return; }
+  toast(`Proposal created with ${res.proposal.items.length} change(s). Review it under Proposals.`); location.hash = '#/proposals';
 }
 async function delayScenario(d: Decision) {
   const items = decisionItems(d, api.data.cards);

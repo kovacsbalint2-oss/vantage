@@ -15,6 +15,8 @@ const { app } = await build({
   secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
   seed: env.SEED === 'none' ? 'none' : 'sample',
   secureCookie: env.SECURE_COOKIE === 'true',
+  ai: { provider: (['anthropic', 'openai', 'mock'].includes(env.AI_PROVIDER || '') ? env.AI_PROVIDER : 'off') as 'anthropic' | 'openai' | 'mock' | 'off', key: env.AI_API_KEY || '', model: env.AI_MODEL || 'claude-sonnet-5-5', baseUrl: env.AI_BASE_URL || '' },
+  jira: { base: env.JIRA_BASE_URL || '', email: env.JIRA_EMAIL || '', token: env.JIRA_API_TOKEN || '', project: env.JIRA_PROJECT || '', issueType: env.JIRA_ISSUE_TYPE || 'Epic' },
 });
 const port = Number(env.PORT || 8080);
 await app.listen({ port, host: env.HOST || '0.0.0.0' });

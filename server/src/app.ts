@@ -7,13 +7,20 @@ import { COLLECTIONS, type Collection, type Me, type Patch, type Proposal, type 
 import { Store, WriteError } from './store.js';
 import { adminToken, checkPassword, roleOf, type AuthCfg } from './auth.js';
 import { seed } from './seed.js';
+import { buildTask, callModel, ensureSkills, improvePrompt, parseJson, type AiCfg } from './ai.js';
+import { executiveHtml, integrity, integrityCsv } from './export.js';
+import { jiraExport, jiraImport, jiraOn, type JiraCfg } from './jira.js';
+import { piDraft } from './pi.js';
+import { AI_TASKS, isQ, type AiTask, type Card, type Feedback, type ProposalItem, type Skill } from '@vantage/shared';
 
 export const VERSION = '0.1.0';
-export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean }
+export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean; ai?: AiCfg; jira?: JiraCfg }
 
 export async function build(cfg: Cfg) {
   const store = new Store(cfg.dataDir);
   if (store.isEmpty() && cfg.seed === 'sample') seed(store);
+  ensureSkills(store);
+  const ai: AiCfg = cfg.ai || { provider: 'off', key: '', model: '', baseUrl: '' }; const jc: JiraCfg = cfg.jira || { base: '', email: '', token: '', project: '', issueType: 'Epic' };
   const app = Fastify({ logger: false, bodyLimit: 20 * 1024 * 1024 });
   await app.register(cookie);
   const role = (r: FastifyRequest): Role => roleOf(r.cookies.vantage_admin, cfg);
@@ -29,7 +36,33 @@ export async function build(cfg: Cfg) {
     const st = (e as { statusCode?: number }).statusCode; return rep.code(st && st < 500 ? st : 500).send({ error: st && st < 500 ? e.message : 'Server error' });
   });
 
-  app.get('/api/me', async r => ({ role: role(r), name: who(r), writeAccess: cfg.writeAccess, version: VERSION } satisfies Me));
+  app.get('/api/me', async r => ({ role: role(r), name: who(r), writeAccess: cfg.writeAccess, version: VERSION, ai: ai.provider !== 'off' && (!!ai.key || ai.provider === 'mock'), jira: jiraOn(jc) } satisfies Me));
+  /* AI: admin only; the server builds the context from the stored data; results are proposals the person reviews */
+  const run = async (user: string, mockOf: () => Record<string, unknown>) => ai.provider === 'mock' ? mockOf() : parseJson(await callModel(ai, 'You are the planning assistant of a product team. Follow the rules in the message exactly.', user));
+  app.post('/api/ai/:task', async r => { const t = (r.params as { task: string }).task as AiTask; if (!AI_TASKS.includes(t)) throw new WriteError(404, 'unknown AI task'); const by = writer(r, true);
+    const p = (r.body || {}) as Record<string, string>; const { user, mockOf } = buildTask(store, t, p); const out = await run(user, mockOf);
+    store.logSystem(by, `AI: ${t}`, p.cardId || p.decisionId || p.pi || '');
+    if (t === 'legal' && out.suggested === 'green') { out.suggested = null; out.note = 'The AI suggested green; the system does not accept that — only a person sets green.'; }
+    if (t === 'decision_update') { const d = store.get('decisions', p.decisionId)!; const allowed = new Set(['q', 'spec.goal', 'spec.scope', 'spec.ac', 'spec.out']);
+      const items: ProposalItem[] = ((out.changes as { cardId: string; field: string; value: unknown; why: string }[]) || []).filter(x => store.get('cards', x.cardId) && allowed.has(x.field) && (x.field !== 'q' || isQ(x.value))).map(x => { const c = store.get('cards', x.cardId) as unknown as Card;
+        return x.field === 'q' ? { op: 'move', cardId: x.cardId, from: c.q, to: String(x.value), reason: x.why, sel: true } : { op: 'field', cardId: x.cardId, field: x.field, from: x.field.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], c), to: x.value, reason: x.why, sel: true }; });
+      if (!items.length) return { summary: out.summary, proposal: null, note: 'The decision does not need a roadmap update.' };
+      const prop = store.create('proposals', { title: `After the decision “${d.title}”`, summary: String(out.summary || ''), source: `decision:${d.id}`, status: 'pending', items }, by, 'AI proposal after a decision'); return { summary: out.summary, proposal: prop }; }
+    return out; });
+  app.post('/api/ai-improve/:task', async r => { const t = (r.params as { task: string }).task as AiTask; if (!AI_TASKS.includes(t)) throw new WriteError(404, 'unknown AI task'); writer(r, true); const { user, mockOf } = improvePrompt(store, t); return run(user, mockOf); });
+  app.post('/api/skills/:task/feedback', async r => { const t = (r.params as { task: string }).task; const by = writer(r); const k = store.get('skills', t) as unknown as Skill | undefined; if (!k) throw new WriteError(404, 'unknown skill');
+    const b = r.body as { reasons?: string[]; note?: string; excerpt?: string }; const f: Feedback = { at: new Date().toISOString(), by, reasons: (b.reasons || []).slice(0, 8).map(String), note: String(b.note || '').slice(0, 1000), excerpt: String(b.excerpt || '').slice(0, 400), applied: false };
+    return store.update('skills', t, { baseRev: k.rev, base: {}, set: { feedback: [...(k.feedback || []), f].slice(-80) }, force: ['feedback'], reason: `Feedback: ${f.reasons.join(', ')}` }, by); });
+  app.get('/api/pi/:q/draft', async r => { const q = (r.params as { q: string }).q; if (!isQ(q)) throw new WriteError(400, 'quarter like 27Q1'); return { pi: q, objectives: piDraft(store, q), engine: 'rules' }; });
+  /* exports */
+  app.get('/api/export/integrity.csv', async (_r, rep) => { rep.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', 'attachment; filename="integrity.csv"'); return integrityCsv(integrity(store)); });
+  app.get('/api/export/check', async () => integrity(store));
+  app.get('/api/export/executive', async (r, rep) => { const chk = integrity(store); if (chk.some(c => c.level === 'FAIL') && (r.query as { force?: string }).force !== '1') return rep.code(409).send({ error: 'Data integrity check failed', checks: chk });
+    store.logSystem(who(r) || 'viewer', 'Executive export', chk.map(c => c.level).join(','));
+    rep.header('content-type', 'text/html; charset=utf-8').header('content-disposition', `attachment; filename="executive-overview-${new Date().toISOString().slice(0, 10)}.html"`); return executiveHtml(store); });
+  /* Jira */
+  app.post('/api/jira/export', async r => { const by = writer(r, true); const q = String((r.body as { q?: string })?.q || ''); if (!isQ(q)) throw new WriteError(400, 'quarter like 27Q1'); return jiraExport(jc, store, q, by); });
+  app.post('/api/jira/import', async r => jiraImport(jc, store, writer(r, true)));
   app.post('/api/login', async (r, rep) => {
     const pw = String((r.body as { password?: string })?.password || '');
     if (!cfg.adminHash || !checkPassword(pw, cfg.adminHash)) { await new Promise(res => setTimeout(res, 400)); return rep.code(401).send({ error: 'Wrong password' }); }
@@ -60,12 +93,16 @@ export async function build(cfg: Cfg) {
   app.post('/api/proposals/:id/:act', async r => { const { id, act } = r.params as { id: string; act: string }; const by = writer(r, true); const p = store.get('proposals', id) as (Proposal & Record<string, unknown>) | undefined; if (!p) throw new WriteError(404, 'not found');
     const pset = (set: Record<string, unknown>) => store.update('proposals', id, { baseRev: p.rev, base: {}, set: { ...set, decidedBy: by, decidedAt: new Date().toISOString() }, force: Object.keys(set).concat(['decidedBy', 'decidedAt']) }, by);
     if (act === 'reject') { if (p.status !== 'pending') throw new WriteError(409, 'not pending'); return pset({ status: 'rejected' }); }
-    if (act === 'apply') { if (p.status !== 'pending') throw new WriteError(409, 'not pending'); const sel = (r.body as { sel?: string[] })?.sel; const items = p.items.filter(i => sel ? sel.includes(i.cardId) : i.sel);
-      const undo = items.map(i => ({ cardId: i.cardId, q: (store.get('cards', i.cardId)?.q as string) || i.from, rev: 0 }));
-      const recs = store.batch(items.map(i => { const c = store.get('cards', i.cardId); if (!c) throw new WriteError(404, `item ${i.cardId} no longer exists`); return { col: 'cards' as const, id: i.cardId, action: 'move' as const, patch: { baseRev: c.rev, base: {}, set: { q: i.to }, reason: `${p.title}: ${i.reason}`, force: ['q'] } }; }), by);
-      recs.forEach((x, k) => { undo[k].rev = x.rev; }); return pset({ status: 'applied', undo }); }
+    if (act === 'apply') { if (p.status !== 'pending') throw new WriteError(409, 'not pending'); const sel = (r.body as { sel?: number[] })?.sel; const items = p.items.filter((i, k) => sel ? sel.includes(k) : i.sel);
+      const undo: { cardId: string; set: Record<string, unknown> }[] = [];
+      store.batch(items.map(i => { const c = store.get('cards', i.cardId); if (!c) throw new WriteError(404, `item ${i.cardId} no longer exists`);
+        if (i.op === 'move') { undo.push({ cardId: i.cardId, set: { q: c.q } }); return { col: 'cards' as const, id: i.cardId, action: 'move' as const, patch: { baseRev: c.rev, base: {}, set: { q: i.to }, reason: `${p.title}: ${i.reason}`, force: ['q'] } }; }
+        const [top, sub] = i.field.split('.'); const cur = c[top] as Record<string, unknown>; const value = sub ? { ...cur, [sub]: i.to } : i.to; undo.push({ cardId: i.cardId, set: { [top]: c[top] } });
+        const ai = [...new Set([...((c.ai as string[]) || []), i.field])], aiPrev = { ...((c.aiPrev as Record<string, unknown>) || {}), [i.field]: i.from };
+        return { col: 'cards' as const, id: i.cardId, action: 'update' as const, patch: { baseRev: c.rev, base: {}, set: { [top]: value, ai, aiPrev }, reason: `${p.title}: ${i.reason}`, force: [top, 'ai', 'aiPrev'] } }; }), by);
+      return pset({ status: 'applied', undo }); }
     if (act === 'undo') { if (p.status !== 'applied' || !p.undo) throw new WriteError(409, 'not applied');
-      store.batch(p.undo.filter(u => store.get('cards', u.cardId)).map(u => { const c = store.get('cards', u.cardId)!; return { col: 'cards' as const, id: u.cardId, action: 'move' as const, patch: { baseRev: c.rev, base: {}, set: { q: u.q }, reason: `Undo: ${p.title}`, force: ['q'] } }; }), by);
+      store.batch(p.undo.filter(u => store.get('cards', u.cardId)).map(u => { const c = store.get('cards', u.cardId)!; return { col: 'cards' as const, id: u.cardId, action: 'update' as const, patch: { baseRev: c.rev, base: {}, set: u.set, reason: `Undo: ${p.title}`, force: Object.keys(u.set) } }; }), by);
       return pset({ status: 'undone' }); }
     throw new WriteError(400, 'unknown action'); });
 

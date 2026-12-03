@@ -56,8 +56,8 @@ describe('versions and proposals', () => {
   it('applies selected proposal items as admin, and undoes them', async () => {
     const q = ctx.store.get('cards', 'c09')!.q as string;
     const p = (await inj({ method: 'POST', url: '/api/proposals', headers: H, payload: { data: { title: 'Delay', summary: '', source: 't', status: 'pending', items: [{ op: 'move', cardId: 'c09', from: q, to: '35Q1', reason: 'r', sel: true }, { op: 'move', cardId: 'c08', from: 'x', to: '35Q1', reason: 'r', sel: true }] } } })).json();
-    expect((await inj({ method: 'POST', url: `/api/proposals/${p.id}/apply`, headers: H, payload: { sel: ['c09'] } })).statusCode).toBe(403);
-    const h = await admin(); const ap = await inj({ method: 'POST', url: `/api/proposals/${p.id}/apply`, headers: h, payload: { sel: ['c09'] } });
+    expect((await inj({ method: 'POST', url: `/api/proposals/${p.id}/apply`, headers: H, payload: { sel: [0] } })).statusCode).toBe(403);
+    const h = await admin(); const ap = await inj({ method: 'POST', url: `/api/proposals/${p.id}/apply`, headers: h, payload: { sel: [0] } });
     expect(ap.json().status).toBe('applied'); expect(ctx.store.get('cards', 'c09')!.q).toBe('35Q1'); expect(ctx.store.get('cards', 'c08')!.q).not.toBe('35Q1');
     await inj({ method: 'POST', url: `/api/proposals/${p.id}/undo`, headers: h }); expect(ctx.store.get('cards', 'c09')!.q).toBe(q);
   });

@@ -11,11 +11,12 @@ import { DecisionsView, DecisionPanel, openDecision } from './views/Decisions';
 import { DependenciesView } from './views/Dependencies';
 import { ProposalsView } from './views/Proposals';
 import { Search } from './views/Search';
+import { HelpView, PiScopeView, SkillsView, WhatsNewView } from './views/Phase3';
 
-const VIEWS = { strategy: StrategyView, roadmap: Roadmap, decisions: DecisionsView, concepts: ConceptsView, dependencies: DependenciesView, proposals: ProposalsView, log: LogView, trash: TrashView, admin: AdminView } as const;
+const VIEWS = { strategy: StrategyView, roadmap: Roadmap, decisions: DecisionsView, concepts: ConceptsView, dependencies: DependenciesView, proposals: ProposalsView, pi: PiScopeView, skills: SkillsView, news: WhatsNewView, help: HelpView, log: LogView, trash: TrashView, admin: AdminView } as const;
 type View = keyof typeof VIEWS;
 const fromHash = (): View => { const v = location.hash.replace(/^#\/?/, '').split('/')[0] as View; return v in VIEWS ? v : 'roadmap'; };
-const TITLES: Record<View, string> = { strategy: 'Strategy', roadmap: 'Roadmap', decisions: 'Decisions', concepts: 'Concepts', dependencies: 'Dependencies', proposals: 'Proposals', log: 'Log', trash: 'Trash', admin: 'Admin' };
+const TITLES: Record<View, string> = { strategy: 'Strategy', roadmap: 'Roadmap', decisions: 'Decisions', concepts: 'Concepts', dependencies: 'Dependencies', proposals: 'Proposals', pi: 'PI input scope', skills: 'AI guidelines', news: 'What’s new', help: 'Help', log: 'Log', trash: 'Trash', admin: 'Admin' };
 
 export function App() {
   const a = useApi(); const [view, setView] = useState<View>(fromHash); const [menu, setMenu] = useState(false);
@@ -26,12 +27,12 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('vantage-theme', theme); } catch { /* ignore */ } }, [theme]);
   useEffect(() => { const k = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); openModal(close => <Search onPick={close} />, true); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const V = VIEWS[view]; const pending = [...a.data.proposals.values()].filter(p => p.status === 'pending').length; const open = [...a.data.decisions.values()].filter(d => !['Accepted', 'Rejected', 'Obsolete'].includes(d.status)).length;
-  const nav: [View, string, number | null][] = [['strategy', 'Strategy', null], ['roadmap', 'Roadmap', [...a.data.cards.values()].filter(c => c.kind !== 'moment').length], ['decisions', 'Decisions', open], ['concepts', 'Concepts', a.data.concepts.size], ['dependencies', 'Dependencies', null]];
+  const nav: [View, string, number | null][] = [['strategy', 'Strategy', null], ['roadmap', 'Roadmap', [...a.data.cards.values()].filter(c => c.kind !== 'moment').length], ['decisions', 'Decisions', open], ['concepts', 'Concepts', a.data.concepts.size], ['dependencies', 'Dependencies', null], ['pi', 'PI input scope', null]];
   const login = async () => { const pw = await openModal<string>(close => <form onSubmit={e => { e.preventDefault(); close(String(new FormData(e.currentTarget).get('p') || '')); }}><h3>Admin login</h3><label className="field">Password<input name="p" type="password" autoFocus required autoComplete="current-password" /></label><div className="acts"><button type="button" className="btn ghost" onClick={() => close()}>Cancel</button><button className="btn pri">Log in</button></div></form>);
     if (pw) { try { await api.login(pw); toast('Logged in as admin.'); } catch (e) { toast((e as Error).message); } } };
   return <div className="shell">
     <a className="skip" href="#main">Skip to content</a>
-    <header className="top"><button type="button" className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰</button><a className="brand" href="#/strategy"><span className="logo" aria-hidden="true">V</span>Vantage</a>
+    <header className="top"><button type="button" className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰</button><a className="brand" href="#/strategy"><span className="logo" aria-hidden="true">V</span><span className="bname">Vantage</span></a>
       <button type="button" className="searchbtn" onClick={() => openModal(close => <Search onPick={close} />, true)}>Search everything <kbd>/</kbd></button>
       <span className="sp" /><button type="button" className="who" onClick={() => editName()} title="Change your name">{a.me.role === 'reader' ? 'Read only' : a.me.role === 'admin' ? `Admin: ${a.name || 'no name'}` : a.name || 'Set your name'}</button>
       <button type="button" className="btn sm ghost" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle dark mode">{theme === 'dark' ? 'Light' : 'Dark'}</button>
@@ -39,7 +40,7 @@ export function App() {
     </header>
     <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
       <ul>{nav.map(([v, l, n]) => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{l}{n != null && <span className="n">{n}</span>}</a></li>)}</ul>
-      <ul className="sec">{(['proposals', 'log', 'trash'] as View[]).map(v => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{TITLES[v]}{v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}</a></li>)}
+      <ul className="sec">{(['proposals', 'log', 'trash', 'skills', 'news', 'help'] as View[]).map(v => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{TITLES[v]}{v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}</a></li>)}
         {a.me.role === 'admin' ? <><li><a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>Admin</a></li><li><button type="button" className="linkish" onClick={() => api.logout()}>Log out</button></li></> : <li><button type="button" className="linkish" onClick={login}>Admin login</button></li>}</ul>
       <p className="ver">Vantage v{a.me.version}</p>
     </nav>
