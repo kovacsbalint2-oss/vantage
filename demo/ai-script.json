@@ -4,18 +4,168 @@
       "goal": "Drivers get a receipt for every session in the app and can export their expenses in one step.",
       "why": "Business drivers lose time collecting receipts; fleets ask for it before they sign (G2).",
       "who": "Business drivers who claim charging costs; fleet managers who check them.",
-      "scope": ["Receipt per session with location, kWh, price and VAT", "Monthly export as PDF and CSV", "Send to an expense e-mail address"],
-      "ac": ["## Receipts", "Given a finished session, when the driver opens it, then the receipt shows kWh, unit price, VAT and total", "## Export", "Given a month with sessions, when the driver exports, then one PDF and one CSV contain every session of that month"],
-      "success": ["Expense-related support tickets −40% within a quarter", "30% of business drivers export at least once a month"],
-      "out": ["Integration with named expense tools — to clarify after the fleet pilot"]
+      "scope": [
+        "Receipt per session with location, kWh, price and VAT",
+        "Monthly export as PDF and CSV",
+        "Send to an expense e-mail address"
+      ],
+      "ac": [
+        "## Receipts",
+        "Given a finished session, when the driver opens it, then the receipt shows kWh, unit price, VAT and total",
+        "## Export",
+        "Given a month with sessions, when the driver exports, then one PDF and one CSV contain every session of that month"
+      ],
+      "success": [
+        "Expense-related support tickets −40% within a quarter",
+        "30% of business drivers export at least once a month"
+      ],
+      "out": [
+        "Integration with named expense tools — to clarify after the fleet pilot"
+      ]
     },
-    "strategy_check": { "aligned": true, "note": "Serves G2 Grow fleet revenue." }
+    "strategy_check": {
+      "aligned": true,
+      "note": "Serves G2 Grow fleet revenue."
+    }
   },
-  "legal": { "suggested": "yellow", "why": "Receipts carry VAT and personal data; the export rules per country are not yet confirmed.", "gaps": ["VAT rules for cross-border sessions", "Retention period of receipts"], "questions": ["Do receipts count as invoices in every market?"] },
-  "improve:legal": { "text": "Assess legal readiness per market. Name the rule or regulation behind every gap; if you cannot name it, mark it to clarify. Separate facts, inferences and assumptions. Never suggest green.", "changes": ["Every gap now names its regulation", "Per-market assessment made explicit"] },
-  "derive": { "capabilities": [
-    { "title": "Off-peak price hints in the charging screen", "why": "Drivers shift sessions when they see the price difference.", "contribution": "+5–8 pp off-peak kWh share in pilot cities", "lanes": ["app"], "q": "" },
-    { "title": "Fleet smart-charging policy", "why": "Fleet managers set depot charging windows once for all vehicles.", "contribution": "Fleet depots charge 70% off-peak", "lanes": ["fleet"], "q": "" },
-    { "title": "Green-hour notifications", "why": "A nudge when clean, cheap energy is available.", "contribution": "[to clarify] opt-in rate", "lanes": ["app", "energy"], "q": "" }
-  ] }
+  "legal": {
+    "suggested": "yellow",
+    "why": "Receipts carry VAT and personal data; the export rules per country are not yet confirmed.",
+    "gaps": [
+      "VAT rules for cross-border sessions",
+      "Retention period of receipts"
+    ],
+    "questions": [
+      "Do receipts count as invoices in every market?"
+    ]
+  },
+  "improve:legal": {
+    "text": "Assess legal readiness per market. Name the rule or regulation behind every gap; if you cannot name it, mark it to clarify. Separate facts, inferences and assumptions. Never suggest green.",
+    "changes": [
+      "Every gap now names its regulation",
+      "Per-market assessment made explicit"
+    ]
+  },
+  "derive": {
+    "capabilities": [
+      {
+        "title": "Off-peak price hints in the charging screen",
+        "why": "Drivers shift sessions when they see the price difference.",
+        "contribution": "+5–8 pp off-peak kWh share in pilot cities",
+        "lanes": [
+          "app"
+        ],
+        "q": ""
+      },
+      {
+        "title": "Fleet smart-charging policy",
+        "why": "Fleet managers set depot charging windows once for all vehicles.",
+        "contribution": "Fleet depots charge 70% off-peak",
+        "lanes": [
+          "fleet"
+        ],
+        "q": ""
+      },
+      {
+        "title": "Green-hour notifications",
+        "why": "A nudge when clean, cheap energy is available.",
+        "contribution": "[to clarify] opt-in rate",
+        "lanes": [
+          "app",
+          "energy"
+        ],
+        "q": ""
+      }
+    ]
+  },
+  "mockup": {
+    "screens": [
+      {
+        "title": "Plug in",
+        "blocks": [
+          {
+            "t": "title",
+            "text": "Plug & Charge"
+          },
+          {
+            "t": "text",
+            "text": "Plug in at a compatible charger. Charging starts by itself — no app, no card."
+          },
+          {
+            "t": "image"
+          },
+          {
+            "t": "card",
+            "text": "Your car is ready",
+            "items": [
+              "Contract certificate installed",
+              "Tariff: Standard · 0.39 €/kWh"
+            ]
+          },
+          {
+            "t": "button",
+            "text": "See how it works"
+          }
+        ]
+      },
+      {
+        "title": "Charging",
+        "blocks": [
+          {
+            "t": "title",
+            "text": "Charging at Riverside 4"
+          },
+          {
+            "t": "tabs",
+            "items": [
+              "Session",
+              "Receipt"
+            ]
+          },
+          {
+            "t": "card",
+            "text": "18.4 kWh · 23 min",
+            "items": [
+              "Started by plugging in",
+              "Estimated cost 7.18 €"
+            ]
+          },
+          {
+            "t": "notice",
+            "text": "Unplug to stop. The receipt follows in a minute."
+          },
+          {
+            "t": "button",
+            "text": "Stop charging"
+          }
+        ]
+      },
+      {
+        "title": "Receipt",
+        "blocks": [
+          {
+            "t": "title",
+            "text": "Session finished"
+          },
+          {
+            "t": "list",
+            "items": [
+              "Riverside 4 · 3 Dec, 08:12",
+              "18.4 kWh × 0.39 €",
+              "VAT 27% included",
+              "Total 7.18 €"
+            ]
+          },
+          {
+            "t": "button",
+            "text": "Download receipt"
+          },
+          {
+            "t": "text",
+            "text": "Charged with Plug & Charge"
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -4,6 +4,7 @@ import { useApi } from './useApi';
 import { ModalHost, confirmLeave, editName, openModal, toast } from './ui';
 import { Roadmap } from './views/Roadmap';
 import { CardDrawer, openCard } from './views/CardDrawer';
+import { SignIn, accountMenu, useForcedPassword } from './views/Accounts';
 import { AdminView, LogView, TrashView } from './views/Other';
 import { StrategyView } from './views/Strategy';
 import { ConceptsView } from './views/Concepts';
@@ -26,6 +27,8 @@ export function App() {
   useEffect(() => { document.title = `${TITLES[view]} · Vantage`; }, [view]);
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('vantage-theme', theme); } catch { /* ignore */ } }, [theme]);
   useEffect(() => { const k = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); openModal(close => <Search onPick={close} />, true); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  useForcedPassword();
+  if (a.me.auth === 'accounts' && !a.me.signedIn) return <><SignIn /><ModalHost /></>;
   const V = VIEWS[view]; const pending = [...a.data.proposals.values()].filter(p => p.status === 'pending').length; const open = [...a.data.decisions.values()].filter(d => !['Accepted', 'Rejected', 'Obsolete'].includes(d.status)).length;
   const nav: [View, string, number | null][] = [['strategy', 'Strategy', null], ['roadmap', 'Roadmap', [...a.data.cards.values()].filter(c => c.kind !== 'moment').length], ['decisions', 'Decisions', open], ['concepts', 'Concepts', a.data.concepts.size], ['dependencies', 'Dependencies', null], ['pi', 'PI input scope', null]];
   const login = async () => { const pw = await openModal<string>(close => <form onSubmit={e => { e.preventDefault(); close(String(new FormData(e.currentTarget).get('p') || '')); }}><h3>Admin login</h3><label className="field">Password<input name="p" type="password" autoFocus required autoComplete="current-password" /></label><div className="acts"><button type="button" className="btn ghost" onClick={() => close()}>Cancel</button><button className="btn pri">Log in</button></div></form>);
@@ -34,14 +37,14 @@ export function App() {
     <a className="skip" href="#main">Skip to content</a>
     <header className="top"><button type="button" className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰</button><a className="brand" href="#/strategy"><span className="logo" aria-hidden="true">V</span><span className="bname">Vantage</span></a>
       <button type="button" className="searchbtn" onClick={() => openModal(close => <Search onPick={close} />, true)}>Search everything <kbd>/</kbd></button>
-      <span className="sp" /><button type="button" className="who" onClick={() => editName()} title="Change your name">{a.me.role === 'reader' ? 'Read only' : a.me.role === 'admin' ? `Admin: ${a.name || 'no name'}` : a.name || 'Set your name'}</button>
+      <span className="sp" />{a.me.auth === 'accounts' ? <button type="button" className="who" onClick={() => accountMenu()} title="Your account">{a.me.role === 'admin' ? `Admin: ${a.name}` : a.me.role === 'reader' ? `${a.name} · read only` : a.name}</button> : <button type="button" className="who" onClick={() => editName()} title="Change your name">{a.me.role === 'reader' ? 'Read only' : a.me.role === 'admin' ? `Admin: ${a.name || 'no name'}` : a.name || 'Set your name'}</button>}
       <button type="button" className="btn sm ghost" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle dark mode">{theme === 'dark' ? 'Light' : 'Dark'}</button>
       {a.canWrite && view === 'roadmap' && <button type="button" className="btn sm pri" onClick={async () => { const { qNow } = await import('@vantage/shared'); const r = await api.create('cards', { kind: 'capability', title: 'New capability', q: qNow(), lanes: [], status: 'backlog', concepts: [], deliverables: [], prereqs: [], spec: { goal: '', why: '', who: '', scope: [], ac: [], success: [], out: [], notes: '' }, legal: { state: '', changes: '', tasks: '', owner: '', due: '', next: '' } } as never).catch(e => { toast(e.message); return null; }); if (r) openCard(r.id, true); }}>+ New item</button>}
     </header>
     <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
       <ul>{nav.map(([v, l, n]) => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{l}{n != null && <span className="n">{n}</span>}</a></li>)}</ul>
       <ul className="sec">{(['proposals', 'log', 'trash', 'skills', 'news', 'help'] as View[]).map(v => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{TITLES[v]}{v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}</a></li>)}
-        {a.me.role === 'admin' ? <><li><a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>Admin</a></li><li><button type="button" className="linkish" onClick={() => api.logout()}>Log out</button></li></> : <li><button type="button" className="linkish" onClick={login}>Admin login</button></li>}</ul>
+        {a.me.role === 'admin' && <li><a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>Admin</a></li>}{a.me.auth === 'accounts' ? <li><button type="button" className="linkish" onClick={() => api.logout()}>Sign out</button></li> : a.me.role === 'admin' ? <li><button type="button" className="linkish" onClick={() => api.logout()}>Log out</button></li> : <li><button type="button" className="linkish" onClick={login}>Admin login</button></li>}</ul>
       <p className="ver">Vantage v{a.me.version}</p>
     </nav>
     <main id="main" tabIndex={-1}>{a.ready ? <V /> : <p className="hint pad">Loading…</p>}</main>

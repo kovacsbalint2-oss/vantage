@@ -4,31 +4,49 @@
 
 Strategy-driven product roadmap for teams. One shared workspace holds the strategy, the roadmap of capabilities, service concepts, decisions and dependencies; every view and export is computed from these records. AI proposes, people decide.
 
-This is the TypeScript client–server version (Node + React). It is built in phases:
+![Roadmap](docs/roadmap.png)
 
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Server, shared data store with field-level merge, roles, log, trash, snapshots, Roadmap (delivery grid), capability details, search, admin | **done** |
-| 2 | Strategy map and editing; roadmap views (strategic, discovery, service timeline); concepts (six tabs, deliverables bound to capabilities with computed periods, shifting with impact, versions, delete with a summary); decisions (register, decision roadmap with deadline rule, questions to decide, preparation, recording, delay scenarios, clean-up suggestions); proposals with admin approval and undo; concept dependency map | **done** |
-| 3 | AI through the server (capability writer, splitter, legal assessment, per-field change, decision preparation and roadmap update proposals, PI input scope, marketable moments, dependency finder, AI guidelines with team feedback); PI scope export (Confluence, Word, PDF); executive HTML export behind an integrity check; Jira export and import; What’s new and Help | **done** |
-| 4 | External dependencies with exposure and timing conflicts; mockup generator with an attachable design system; one-pager (rules or AI) with box template; new concept from a text; capabilities derived from a goal; agent spec export; off-strategy exceptions | **done** |
-| 5 | Workspace JSON export and checked import (snapshot first, undoable); concept HTML export (single or all) | **done** |
-| 6 | Jira two-way sync: prerequisites as “Blocks” links, status from Jira, three-way title merge with conflicts a person resolves, optional automatic sync | **done** |
+| | |
+|---|---|
+| ![Strategy map](docs/strategy.png) | ![Concept with mockup](docs/concept.png) |
 
-## Run
+## What it does
+
+- **Strategy as the guardrail.** Vision, goals with measures, principles and non-goals. Every roadmap item shows the goal it serves; anything off strategy needs a recorded reason.
+- **Roadmap that explains itself.** Drag an item to another quarter and Vantage asks why and shows what moves with it. Dependencies, decisions and external dependencies flag timing problems by rule.
+- **Concepts, decisions, dependencies.** Service concepts with KPIs, mockups and a one-pager; decisions with a deadline counted back from delivery; external dependencies with exposure set by a person.
+- **AI that proposes.** Optional, server-side, your own key: spec writer, splitter, legal assessment, decision preparation, PI scope, dependency finder and more. Nothing changes without a person; rejected answers teach the feature's guideline.
+- **Your data.** One JSON file on your server, a change log, trash, snapshots, full export and checked import. Jira Cloud sync both ways.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full list.
+
+## Quick start
+
+With Docker (image built from each release):
 
 ```bash
-npm install
-npm run build
+docker run -p 8080:8080 -v vantage-data:/data \
+  -e ADMIN_PASSWORD='choose-a-password' -e SESSION_SECRET="$(openssl rand -hex 32)" \
+  ghcr.io/kovacsbalint2-oss/vantage:latest
+```
+
+From source (Node 22):
+
+```bash
+git clone https://github.com/kovacsbalint2-oss/vantage.git && cd vantage
+npm ci && npm run build
 cp .env.example .env   # set ADMIN_PASSWORD and SESSION_SECRET
 node --env-file=.env server/dist/index.js
 ```
 
-Open http://localhost:8080. An empty data directory starts with a sample workspace (a fictional EV-charging company); set `SEED=none` to start empty.
+Open http://localhost:8080. An empty data directory starts with a sample workspace (a fictional EV-charging company); set `SEED=none` to start empty. Development: `npm run dev -w server` (port 8080) and `npm run dev -w web` (Vite, proxies `/api`).
 
-Development: `npm run dev -w server` (port 8080) and `npm run dev -w web` (Vite, proxies `/api`).
+## Sign-in
 
-Docker: `docker build -t vantage . && docker run -p 8080:8080 -v vantage-data:/data -e ADMIN_PASSWORD=… -e SESSION_SECRET=… vantage`
+| `AUTH_MODE` | Who can do what |
+|---|---|
+| `open` (default) | Anyone who reaches the server reads; with `WRITE_ACCESS=all` they also edit after giving a name (`WRITE_ACCESS=admin`: read only). Admin rights after **Admin login** with `ADMIN_PASSWORD`. Put the server behind your own sign-in if it is reachable by others. |
+| `accounts` | Everyone signs in with e-mail and password. The first admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; admins create accounts (reader, editor, admin) under **Admin → Accounts**, reset passwords and disable accounts. Temporary passwords must be replaced at the first sign-in; five wrong passwords lock an address for five minutes. Accounts are kept in `DATA_DIR/users.json`, apart from the workspace data. |
 
 ## AI and Jira
 
@@ -49,9 +67,9 @@ Tested with the mock provider and a fake Jira server only; check a real model an
 
 | Role | Who | Can |
 |---|---|---|
-| Editor | everyone, when `WRITE_ACCESS=all` (default) | see and change everything; gives a name before the first change, the name goes into the log |
-| Reader | everyone, when `WRITE_ACCESS=admin` | see everything, change nothing |
-| Admin | after **Admin login** | everything an editor can, plus snapshots, restore, full export, deleting from the trash for good |
+| Editor | open mode: everyone, when `WRITE_ACCESS=all` (default); accounts mode: by role | see and change everything; gives a name before the first change, the name goes into the log |
+| Reader | open mode: everyone, when `WRITE_ACCESS=admin`; accounts mode: by role | see everything, change nothing |
+| Admin | after **Admin login** (open mode) or by account role | everything an editor can, plus approving proposals, AI features, snapshots, restore, export and import, accounts, deleting from the trash for good |
 
 The server checks every write; hiding a button is never the only protection.
 
@@ -77,6 +95,7 @@ node tests/e2e/phase3.mjs http://localhost:8080  # AI features, PI scope, guidel
 node tests/e2e/phase4.mjs http://localhost:8080  # external dependencies, mockups, one-pager, concept from text, derive
 node tests/e2e/phase5.mjs http://localhost:8080  # JSON export/import, concept HTML export
 node tests/e2e/jira.mjs   http://localhost:8080  # Jira sync against tools/fake-jira.mjs (see the file header)
+node tests/e2e/accounts.mjs http://localhost:8080 # AUTH_MODE=accounts (see the file header)
 ```
 
 ## Contributing
@@ -86,3 +105,7 @@ Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md),
 ## License
 
 Vantage is open source under the [Apache License 2.0](LICENSE). Copyright 2026 The Vantage authors.
+
+## Releases
+
+Push a tag like `v0.1.0`: the release workflow runs the tests, publishes the Docker image to `ghcr.io/kovacsbalint2-oss/vantage` and creates a GitHub release with the notes from CHANGELOG.md.

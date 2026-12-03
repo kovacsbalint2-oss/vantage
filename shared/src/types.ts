@@ -86,6 +86,6 @@ export interface Moment { title: string; outcome: string; cardId: string; q: Qua
 export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy', 'proposals', 'graph', 'skills', 'piscopes', 'extdeps', 'settings'] as const;
 export type Collection = typeof COLLECTIONS[number];
 
-export interface Me { role: Role; name: string; writeAccess: 'all' | 'admin'; version: string; ai?: boolean; jira?: boolean }
+export interface Me { role: Role; name: string; writeAccess: 'all' | 'admin'; version: string; ai?: boolean; jira?: boolean; auth?: 'open' | 'accounts'; signedIn?: boolean; email?: string; mustChange?: boolean }
 export interface Patch { baseRev: number; base: Record<string, unknown>; set: Record<string, unknown>; reason?: string; force?: string[] }
 export interface Conflict { field: string; base: unknown; theirs: unknown; mine: unknown }

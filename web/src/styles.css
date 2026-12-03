@@ -156,3 +156,7 @@ button.tag{background:none;cursor:pointer}button.tag.warn{color:var(--warn);bord
 .mdout{width:100%;font:12px/1.5 var(--mono);white-space:pre}.aibar{margin:0}
 .jkey{font:600 12px var(--mono);border:1.5px solid var(--fg);padding:2px 6px}
 .filebtn{position:relative;overflow:hidden;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}.imprep{border:1.5px solid var(--fg);padding:10px 12px;margin:10px 0}
+.signin{min-height:100vh;display:grid;place-items:center;padding:16px;background:var(--bg)}.signin form{width:min(380px,100%);display:grid;gap:12px}.signin .logo{width:40px;height:40px;font-size:24px}.signin h1{margin:0 0 4px;font-size:28px}
+.pwbox code{display:block;font-size:20px;padding:10px;border:1.5px solid var(--fg);user-select:all}.xtab tr.off{opacity:.55}.acts-cell{white-space:nowrap}
+.signin .logo{background:var(--fg);color:var(--bg)}
+.mkthumb{transform:none;width:96px;height:196px;overflow:hidden;border:1px solid var(--line)}.mkthumb .mk{transform:scale(.45);transform-origin:top left;width:222px;margin:2px}.mkthumb .prov{transform:none;top:2px;left:2px}

@@ -10,20 +10,22 @@ class Client {
   data: Data = { cards: new Map(), lanes: new Map(), concepts: new Map(), decisions: new Map(), strategy: new Map(), proposals: new Map(), graph: new Map(), skills: new Map(), piscopes: new Map(), extdeps: new Map(), settings: new Map() };
   me: Me = { role: 'reader', name: '', writeAccess: 'all', version: '' };
   seq = 0; ready = false; offline = false; private ls = new Set<Listener>(); private ver = 0;
-  get name() { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }
+  get accounts() { return this.me.auth === 'accounts'; }
+  get name() { if (this.accounts) return this.me.name; try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }
   setName(n: string) { try { localStorage.setItem(NAME_KEY, n); } catch { /* private mode: name lasts for this tab */ } this.me = { ...this.me, name: n }; this.emit(); }
   subscribe = (l: Listener) => { this.ls.add(l); return () => { this.ls.delete(l); }; };
   snapshot = () => this.ver;
   private emit() { this.ver++; this.ls.forEach(l => l()); }
   async req<T>(method: string, url: string, body?: unknown): Promise<T> {
-    const r = await fetch(url, { method, headers: { 'content-type': 'application/json', 'x-vantage-name': encodeURIComponent(this.name) }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+    const r = await fetch(url, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-vantage-name': encodeURIComponent(this.name) }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(r.status, j.error || r.statusText, j.conflicts, j.current);
     return j as T;
   }
   async load() {
-    const [me, all] = await Promise.all([this.req<Me>('GET', '/api/me'), this.req<{ seq: number; cols: Record<string, Record<string, Rec>> }>('GET', '/api/data')]);
-    this.me = { ...me, name: this.name }; this.seq = all.seq;
+    const me = await this.req<Me>('GET', '/api/me'); this.me = me.auth === 'accounts' ? me : { ...me, name: this.name };
+    if (me.auth === 'accounts' && !me.signedIn) { this.ready = false; this.emit(); return; }
+    const all = await this.req<{ seq: number; cols: Record<string, Record<string, Rec>> }>('GET', '/api/data'); this.seq = all.seq;
     (Object.keys(this.data) as (keyof Data)[]).forEach(k => { this.data[k] = new Map(Object.entries(all.cols[k] || {})) as never; });
     this.ready = true; this.emit();
   }
@@ -31,10 +33,10 @@ class Client {
   async poll() {
     try { const r = await this.req<{ seq: number; changes: { col: string; id: string; rec?: Rec }[] }>('GET', `/api/changes?since=${this.seq}`); this.offline = false;
       if (r.changes.length) { r.changes.forEach(c => this.put(c.col, c.rec, c.id)); this.seq = r.seq; this.emit(); } }
-    catch (e) { if (e instanceof ApiError && e.status === 410) await this.load(); else if (!this.offline) { this.offline = true; this.emit(); } }
+    catch (e) { if (e instanceof ApiError && (e.status === 410 || (e.status === 401 && this.accounts))) await this.load(); else if (!this.offline) { this.offline = true; this.emit(); } }
   }
   startPolling(ms = 4000) { const t = setInterval(() => { if (document.visibilityState === 'visible') this.poll(); }, ms); return () => clearInterval(t); }
-  async refreshMe() { this.me = { ...(await this.req<Me>('GET', '/api/me')), name: this.name }; this.emit(); }
+  async refreshMe() { const me = await this.req<Me>('GET', '/api/me'); this.me = me.auth === 'accounts' ? me : { ...me, name: this.name }; this.emit(); }
 
   /** patch with three-way merge: base = the values this client saw for the fields it changes */
   async patch<T extends Rec>(col: Collection, id: string, set: Partial<T>, reason?: string, force?: string[]): Promise<T> {
@@ -52,8 +54,8 @@ class Client {
   log(q: { col?: string; recId?: string } = {}) { const p = new URLSearchParams(q as Record<string, string>); return this.req<LogEntry[]>('GET', `/api/log?${p}`); }
   trash() { return this.req<TrashItem[]>('GET', '/api/trash'); }
   async restore(id: string) { const r = await this.req<Rec & { id: string }>('POST', `/api/trash/${id}/restore`); await this.poll(); return r; }
-  async login(password: string) { await this.req('POST', '/api/login', { password }); await this.refreshMe(); }
-  async logout() { await this.req('POST', '/api/logout'); await this.refreshMe(); }
-  get canWrite() { return this.me.role !== 'reader'; }
+  async login(password: string, email?: string) { await this.req('POST', '/api/login', { password, email }); if (this.accounts) await this.load(); else await this.refreshMe(); }
+  async logout() { await this.req('POST', '/api/logout'); if (this.accounts) { location.hash = ''; await this.load(); } else await this.refreshMe(); }
+  get canWrite() { return this.me.role !== 'reader' && (!this.accounts || !!this.me.signedIn); }
 }
 export const api = new Client();

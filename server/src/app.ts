@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { COLLECTIONS, type Collection, type Me, type Patch, type Proposal, type Role } from '@vantage/shared';
 import { Store, WriteError } from './store.js';
 import { adminToken, checkPassword, roleOf, type AuthCfg } from './auth.js';
+import { Users } from './users.js';
 import { seed } from './seed.js';
 import { buildTask, callModel, ensureSkills, improvePrompt, parseJson, type AiCfg } from './ai.js';
 import { conceptHtml, executiveHtml, integrity, integrityCsv } from './export.js';
@@ -15,7 +16,7 @@ import { piDraft } from './pi.js';
 import { AI_TASKS, cleanScreens, isQ, type AiTask, type Card, type Feedback, type ProposalItem, type Skill } from '@vantage/shared';
 
 export const VERSION = '0.1.0';
-export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean; ai?: AiCfg; jira?: JiraCfg; jiraSyncMinutes?: number }
+export interface Cfg extends AuthCfg { dataDir: string; webDir?: string; seed: 'sample' | 'none'; secureCookie: boolean; ai?: AiCfg; jira?: JiraCfg; jiraSyncMinutes?: number; authMode?: 'open' | 'accounts'; adminEmail?: string }
 
 export async function build(cfg: Cfg) {
   const store = new Store(cfg.dataDir);
@@ -24,8 +25,12 @@ export async function build(cfg: Cfg) {
   const ai: AiCfg = cfg.ai || { provider: 'off', key: '', model: '', baseUrl: '' }; const jc: JiraCfg = cfg.jira || { base: '', email: '', token: '', project: '', issueType: 'Epic' };
   const app = Fastify({ logger: false, bodyLimit: 20 * 1024 * 1024 });
   await app.register(cookie);
-  const role = (r: FastifyRequest): Role => roleOf(r.cookies.vantage_admin, cfg);
-  const who = (r: FastifyRequest) => { const h = r.headers['x-vantage-name']; try { return decodeURIComponent(String(h || '')).trim().slice(0, 80); } catch { return ''; } };
+  const accounts = cfg.authMode === 'accounts'; const users = accounts ? new Users(cfg.dataDir) : null; if (users) users.bootstrap(cfg.adminEmail || '', cfg.adminHash);
+  const userOf = (r: FastifyRequest) => users?.fromToken(r.cookies.vantage_session, cfg.secret);
+  const role = (r: FastifyRequest): Role => accounts ? userOf(r)?.role || 'reader' : roleOf(r.cookies.vantage_admin, cfg);
+  const who = (r: FastifyRequest) => { if (accounts) return userOf(r)?.name || ''; const h = r.headers['x-vantage-name']; try { return decodeURIComponent(String(h || '')).trim().slice(0, 80); } catch { return ''; } };
+  /* accounts mode: nothing but sign-in is reachable without a session */
+  if (accounts) app.addHook('onRequest', async (r, rep) => { const u = r.url.split('?')[0]; if (u.startsWith('/api/') && !['/api/me', '/api/login', '/api/logout'].includes(u) && !userOf(r)) return rep.code(401).send({ error: 'Sign in first.' }); });
   const isCol = (c: string): c is Collection => (COLLECTIONS as readonly string[]).includes(c);
   /** every write: a writer role and a name for the log */
   const writer = (r: FastifyRequest, admin = false) => {
@@ -37,7 +42,7 @@ export async function build(cfg: Cfg) {
     const st = (e as { statusCode?: number }).statusCode; return rep.code(st && st < 500 ? st : 500).send({ error: st && st < 500 ? e.message : 'Server error' });
   });
 
-  app.get('/api/me', async r => ({ role: role(r), name: who(r), writeAccess: cfg.writeAccess, version: VERSION, ai: ai.provider !== 'off' && (!!ai.key || ai.provider === 'mock'), jira: jiraOn(jc) } satisfies Me));
+  app.get('/api/me', async r => { const u = userOf(r); return { role: role(r), name: who(r), writeAccess: cfg.writeAccess, version: VERSION, ai: ai.provider !== 'off' && (!!ai.key || ai.provider === 'mock'), jira: jiraOn(jc), auth: accounts ? 'accounts' : 'open', signedIn: accounts ? !!u : undefined, email: u?.email, mustChange: u?.mustChange || undefined } satisfies Me; });
   /* AI: admin only; the server builds the context from the stored data; results are proposals the person reviews */
   const turns = new Map<string, number>();
   const scripted = (key: string) => { const v = ai.script?.[key]; if (v === undefined) return undefined; if (!Array.isArray(v)) return v as Record<string, unknown>; const i = turns.get(key) || 0; turns.set(key, i + 1); return v[i % v.length] as Record<string, unknown>; };
@@ -75,10 +80,21 @@ export async function build(cfg: Cfg) {
   const stopJira = startJiraSync(jc, store, cfg.jiraSyncMinutes || 0); app.addHook('onClose', async () => stopJira());
   app.post('/api/login', async (r, rep) => {
     const pw = String((r.body as { password?: string })?.password || '');
+    if (users) { const b = r.body as { email?: string }; let u; try { u = users.login(String(b?.email || ''), pw); } catch (e) { await new Promise(res => setTimeout(res, 400)); throw e; }
+      rep.setCookie('vantage_session', users.token(u, cfg.secret), { path: '/', httpOnly: true, sameSite: 'strict', secure: cfg.secureCookie, maxAge: 7 * 24 * 3600 }); store.logSystem(u.name, 'Signed in', u.email); return { role: u.role, mustChange: u.mustChange }; }
     if (!cfg.adminHash || !checkPassword(pw, cfg.adminHash)) { await new Promise(res => setTimeout(res, 400)); return rep.code(401).send({ error: 'Wrong password' }); }
     rep.setCookie('vantage_admin', adminToken(cfg), { path: '/', httpOnly: true, sameSite: 'strict', secure: cfg.secureCookie, maxAge: 12 * 3600 }); return { role: 'admin' };
   });
-  app.post('/api/logout', async (_r, rep) => { rep.clearCookie('vantage_admin', { path: '/' }); return { ok: true }; });
+  app.post('/api/logout', async (_r, rep) => { rep.clearCookie('vantage_admin', { path: '/' }); rep.clearCookie('vantage_session', { path: '/' }); return { ok: true }; });
+  /* accounts: own password, and account management for admins */
+  app.post('/api/me/password', async (r, rep) => { const u = userOf(r); if (!users || !u) throw new WriteError(400, 'Accounts are not enabled.'); const b = (r.body || {}) as { current?: string; next?: string };
+    const n = users.changePassword(u.id, String(b.current || ''), String(b.next || '')); rep.setCookie('vantage_session', users.token(n, cfg.secret), { path: '/', httpOnly: true, sameSite: 'strict', secure: cfg.secureCookie, maxAge: 7 * 24 * 3600 }); store.logSystem(n.name, 'Password changed', ''); return { ok: true }; });
+  const needUsers = (r: FastifyRequest) => { if (!users) throw new WriteError(404, 'Accounts are not enabled (AUTH_MODE=accounts).'); return writer(r, true); };
+  app.get('/api/users', async r => { needUsers(r); return users!.all(); });
+  app.post('/api/users', async r => { const by = needUsers(r); const b = (r.body || {}) as { email?: string; name?: string; role?: Role }; const out = users!.create(String(b.email || ''), String(b.name || ''), (b.role || 'editor') as Role); store.logSystem(by, 'Account created', `${out.user.email} (${out.user.role})`); return out; });
+  app.patch('/api/users/:id', async r => { const by = needUsers(r); const b = (r.body || {}) as { name?: string; role?: Role; disabled?: boolean; reset?: boolean }; const out = users!.update((r.params as { id: string }).id, b);
+    store.logSystem(by, 'Account changed', `${out.user.email}: ${Object.keys(b).join(', ')}`); return out; });
+
 
   app.get('/api/data', async () => store.all());
   app.get('/api/changes', async (r, rep) => { const since = Number((r.query as { since?: string }).since || 0); const ch = store.changes(since); if (!ch) return rep.code(410).send({ error: 'reload' }); return { seq: store.seq, changes: ch }; });
