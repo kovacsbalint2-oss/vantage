@@ -1,13 +1,13 @@
-import type { Card, Collection, Concept, Conflict, Decision, Lane, LogEntry, Me, Patch, Rec, Strategy, TrashItem } from '@vantage/shared';
+import type { Card, Collection, Concept, Conflict, Decision, Graph, Lane, LogEntry, Me, Patch, Proposal, Rec, Strategy, TrashItem } from '@vantage/shared';
 
 /** Client data layer: one in-memory copy of the workspace, kept fresh by polling the server's change feed. */
-export interface Data { cards: Map<string, Card>; lanes: Map<string, Lane>; concepts: Map<string, Concept>; decisions: Map<string, Decision>; strategy: Map<string, Strategy> }
+export interface Data { cards: Map<string, Card>; lanes: Map<string, Lane>; concepts: Map<string, Concept>; decisions: Map<string, Decision>; strategy: Map<string, Strategy>; proposals: Map<string, Proposal>; graph: Map<string, Graph> }
 type Listener = () => void;
 const NAME_KEY = 'vantage-name';
 export class ApiError extends Error { constructor(public status: number, msg: string, public conflicts?: Conflict[], public current?: Rec & Record<string, unknown>) { super(msg); } }
 
 class Client {
-  data: Data = { cards: new Map(), lanes: new Map(), concepts: new Map(), decisions: new Map(), strategy: new Map() };
+  data: Data = { cards: new Map(), lanes: new Map(), concepts: new Map(), decisions: new Map(), strategy: new Map(), proposals: new Map(), graph: new Map() };
   me: Me = { role: 'reader', name: '', writeAccess: 'all', version: '' };
   seq = 0; ready = false; offline = false; private ls = new Set<Listener>(); private ver = 0;
   get name() { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } }

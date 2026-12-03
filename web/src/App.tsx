@@ -4,23 +4,28 @@ import { useApi } from './useApi';
 import { ModalHost, confirmLeave, editName, openModal, toast } from './ui';
 import { Roadmap } from './views/Roadmap';
 import { CardDrawer, openCard } from './views/CardDrawer';
-import { AdminView, ConceptsView, DecisionsView, DepsView, LogView, StrategyView, TrashView } from './views/Other';
+import { AdminView, LogView, TrashView } from './views/Other';
+import { StrategyView } from './views/Strategy';
+import { ConceptsView } from './views/Concepts';
+import { DecisionsView, DecisionPanel, openDecision } from './views/Decisions';
+import { DependenciesView } from './views/Dependencies';
+import { ProposalsView } from './views/Proposals';
 import { Search } from './views/Search';
 
-const VIEWS = { strategy: StrategyView, roadmap: Roadmap, decisions: DecisionsView, concepts: ConceptsView, dependencies: DepsView, log: LogView, trash: TrashView, admin: AdminView } as const;
+const VIEWS = { strategy: StrategyView, roadmap: Roadmap, decisions: DecisionsView, concepts: ConceptsView, dependencies: DependenciesView, proposals: ProposalsView, log: LogView, trash: TrashView, admin: AdminView } as const;
 type View = keyof typeof VIEWS;
 const fromHash = (): View => { const v = location.hash.replace(/^#\/?/, '').split('/')[0] as View; return v in VIEWS ? v : 'roadmap'; };
-const TITLES: Record<View, string> = { strategy: 'Strategy', roadmap: 'Roadmap', decisions: 'Decisions', concepts: 'Concepts', dependencies: 'Dependencies', log: 'Log', trash: 'Trash', admin: 'Admin' };
+const TITLES: Record<View, string> = { strategy: 'Strategy', roadmap: 'Roadmap', decisions: 'Decisions', concepts: 'Concepts', dependencies: 'Dependencies', proposals: 'Proposals', log: 'Log', trash: 'Trash', admin: 'Admin' };
 
 export function App() {
   const a = useApi(); const [view, setView] = useState<View>(fromHash); const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem('vantage-theme') || ''; } catch { return ''; } });
   useEffect(() => { api.load().catch(e => toast(`Could not load the workspace: ${e.message}`)); return api.startPolling(); }, []);
-  useEffect(() => { let last = location.hash; const h = () => { if (!confirmLeave()) { history.replaceState(null, '', last); return; } last = location.hash; setView(fromHash()); setMenu(false); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  useEffect(() => { let last = location.hash; const h = () => { if (!confirmLeave()) { history.replaceState(null, '', last); return; } last = location.hash; setView(fromHash()); setMenu(false); openDecision(null); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   useEffect(() => { document.title = `${TITLES[view]} · Vantage`; }, [view]);
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('vantage-theme', theme); } catch { /* ignore */ } }, [theme]);
   useEffect(() => { const k = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); openModal(close => <Search onPick={close} />, true); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
-  const V = VIEWS[view]; const open = [...a.data.decisions.values()].filter(d => !['Accepted', 'Rejected', 'Obsolete'].includes(d.status)).length;
+  const V = VIEWS[view]; const pending = [...a.data.proposals.values()].filter(p => p.status === 'pending').length; const open = [...a.data.decisions.values()].filter(d => !['Accepted', 'Rejected', 'Obsolete'].includes(d.status)).length;
   const nav: [View, string, number | null][] = [['strategy', 'Strategy', null], ['roadmap', 'Roadmap', [...a.data.cards.values()].filter(c => c.kind !== 'moment').length], ['decisions', 'Decisions', open], ['concepts', 'Concepts', a.data.concepts.size], ['dependencies', 'Dependencies', null]];
   const login = async () => { const pw = await openModal<string>(close => <form onSubmit={e => { e.preventDefault(); close(String(new FormData(e.currentTarget).get('p') || '')); }}><h3>Admin login</h3><label className="field">Password<input name="p" type="password" autoFocus required autoComplete="current-password" /></label><div className="acts"><button type="button" className="btn ghost" onClick={() => close()}>Cancel</button><button className="btn pri">Log in</button></div></form>);
     if (pw) { try { await api.login(pw); toast('Logged in as admin.'); } catch (e) { toast((e as Error).message); } } };
@@ -34,11 +39,11 @@ export function App() {
     </header>
     <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
       <ul>{nav.map(([v, l, n]) => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{l}{n != null && <span className="n">{n}</span>}</a></li>)}</ul>
-      <ul className="sec">{(['log', 'trash'] as View[]).map(v => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{TITLES[v]}</a></li>)}
+      <ul className="sec">{(['proposals', 'log', 'trash'] as View[]).map(v => <li key={v}><a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>{TITLES[v]}{v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}</a></li>)}
         {a.me.role === 'admin' ? <><li><a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>Admin</a></li><li><button type="button" className="linkish" onClick={() => api.logout()}>Log out</button></li></> : <li><button type="button" className="linkish" onClick={login}>Admin login</button></li>}</ul>
       <p className="ver">Vantage v{a.me.version}</p>
     </nav>
     <main id="main" tabIndex={-1}>{a.ready ? <V /> : <p className="hint pad">Loading…</p>}</main>
-    <CardDrawer /><ModalHost />
+    <CardDrawer />{view !== 'decisions' && <DecisionPanel />}<ModalHost />
   </div>;
 }

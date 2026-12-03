@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react';
 import { qLabel } from '@vantage/shared';
 import { api } from '../api';
 import { openCard } from './CardDrawer';
+import { openDecision } from './Decisions';
 /** search everything: capabilities, moments, concepts, decisions, strategic goals; Enter or click jumps there */
 export function Search({ onPick }: { onPick: (v?: unknown) => void }) {
   const [q, setQ] = useState(''); const [i, setI] = useState(0);
   const items = useMemo(() => { const d = api.data, s = q.toLowerCase().trim(); if (!s) return [];
     const r: { t: string; k: string; go: () => void }[] = [];
     d.cards.forEach(c => { if (`${c.title} ${c.spec.goal}`.toLowerCase().includes(s)) r.push({ t: c.title, k: `${c.kind === 'moment' ? 'Marketable moment' : 'Capability'} · ${qLabel(c.q)}`, go: () => { location.hash = '#/roadmap'; openCard(c.id); } }); });
-    d.concepts.forEach(c => { if (`${c.title} ${c.summary.pill}`.toLowerCase().includes(s)) r.push({ t: c.title, k: `Concept · ${c.status}`, go: () => { location.hash = '#/concepts'; } }); });
-    d.decisions.forEach(c => { if (`${c.title} ${c.subject}`.toLowerCase().includes(s)) r.push({ t: c.title, k: `Decision · ${c.status}`, go: () => { location.hash = '#/decisions'; } }); });
+    d.concepts.forEach(c => { if (`${c.title} ${c.summary.pill}`.toLowerCase().includes(s)) r.push({ t: c.title, k: `Concept · ${c.status}`, go: () => { location.hash = `#/concepts/${c.id}`; } }); });
+    d.decisions.forEach(c => { if (`${c.title} ${c.subject}`.toLowerCase().includes(s)) r.push({ t: c.title, k: `Decision · ${c.status}`, go: () => { openDecision(c.id); } }); });
     d.strategy.get('main')?.goals.forEach(g => { if (`${g.title} ${g.outcome}`.toLowerCase().includes(s)) r.push({ t: `${g.id} ${g.title}`, k: 'Strategic goal', go: () => { location.hash = '#/strategy'; } }); });
     return r.slice(0, 30); }, [q]);
   const pick = (n: number) => { const it = items[n]; if (!it) return; onPick(); it.go(); };

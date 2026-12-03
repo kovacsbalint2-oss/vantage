@@ -28,12 +28,38 @@ export interface Card extends Rec {
 export interface Goal { id: string; title: string; outcome: string; measure: string; target?: string; by?: string }
 export interface Strategy extends Rec { vision: string; goals: Goal[]; principles: string[]; nonGoals: string[] }
 export interface Lane extends Rec { name: string; hint: string; order: number; group?: string }
-export interface Concept extends Rec { title: string; status: 'Drafted' | 'Prepared' | 'Reviewed' | 'Accepted'; priority: number; summary: { pill: string; problem: string; goal: string; value: string } }
-export interface Decision extends Rec { title: string; subject: string; status: 'Planned' | 'In preparation' | 'Accepted' | 'Rejected' | 'Obsolete'; maker: string; want: string; concepts: string[]; cards: string[] }
+export const CONCEPT_STATUS = ['Drafted', 'Prepared', 'Reviewed', 'Accepted'] as const;
+export type ConceptStatus = typeof CONCEPT_STATUS[number];
+export interface Kpi { name: string; what: string; base: string; target: string }
+export interface Element { id: string; name: string; desc: string; caps: { cardId: string; role: 'core' | 'extension' | 'condition' }[] }
+export type DeliverableType = 'preparation' | 'first-release' | 'extension' | 'live' | 'conditional';
+export interface Deliverable { id: string; name: string; type: DeliverableType | ''; content: string; exit: string; deps: string; plannedQ?: string }
+export interface Question { id: string; q: string; impact: string; decision: string; state: 'open' | 'answered' }
+export interface Concept extends Rec {
+  title: string; status: ConceptStatus; statusBy?: string; statusAt?: string; priority: number;
+  summary: { pill: string; problem: string; goal: string; why: string; value: string }; kpis: Kpi[];
+  vision: string; elements: Element[]; flow: string[]; notDoing: string[];
+  deliverables: Deliverable[]; followOns: { id: string; title: string; desc: string; value: string; prereq: string }[];
+  external: string[]; legal: { state: LegalState; notes: string }; questions: Question[];
+}
+export const DECISION_STATUS = ['Planned', 'In preparation', 'Awaiting decision', 'Accepted', 'Rejected', 'Obsolete'] as const;
+export type DecisionStatus = typeof DECISION_STATUS[number];
+export interface Decision extends Rec {
+  title: string; subject: string; rationale: string; status: DecisionStatus; maker: string; preparer: string; proposal: string;
+  want: string; last?: string; consequence: string; mitigation: string; impact: string; legal: LegalState;
+  concepts: string[]; cards: string[]; goals: string[];
+  prep?: { context: string; situation: string; options: { text: string; pro: string; con: string }[] };
+  decided?: { text: string; option: string; at: string; by: string };
+}
+export interface ProposalItem { op: 'move'; cardId: string; from: Quarter; to: Quarter; reason: string; sel: boolean }
+export interface Proposal extends Rec { title: string; summary: string; source: string; items: ProposalItem[]; status: 'pending' | 'applied' | 'rejected' | 'undone'; decidedBy?: string; decidedAt?: string; undo?: { cardId: string; q: Quarter; rev: number }[] }
+export interface GraphNode { id: string; ref?: { type: 'concept' | 'card'; id: string }; label: string; x: number; y: number; kind: 'concept' | 'external' | 'note' }
+export interface GraphEdge { id: string; a: string; b: string; kind: 'prerequisite' | 'related'; label: string }
+export interface Graph extends Rec { nodes: GraphNode[]; edges: GraphEdge[] }
 export interface LogEntry { id: string; at: string; by: string; col: string; recId: string; title: string; action: 'create' | 'update' | 'delete' | 'restore' | 'move' | 'system'; changes?: { field: string; from: unknown; to: unknown }[]; reason?: string }
 export interface TrashItem { id: string; col: string; rec: Rec & Record<string, unknown>; at: string; by: string }
 
-export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy'] as const;
+export const COLLECTIONS = ['cards', 'lanes', 'concepts', 'decisions', 'strategy', 'proposals', 'graph'] as const;
 export type Collection = typeof COLLECTIONS[number];
 
 export interface Me { role: Role; name: string; writeAccess: 'all' | 'admin'; version: string }

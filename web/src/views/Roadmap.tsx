@@ -4,6 +4,9 @@ import { api } from '../api';
 import { useApi } from '../useApi';
 import { openModal, toast, write } from '../ui';
 import { openCard } from './CardDrawer';
+import { DiscoveryView, StrategicView, TimelineView } from './RoadmapViews';
+import { Tabs } from '../components/kit';
+type RV = 'delivery' | 'strategic' | 'discovery' | 'timeline';
 
 const HKEY = 'vantage-horizon';
 const readH = (): number => { try { return Number(localStorage.getItem(HKEY)) || 0; } catch { return 0; } };
@@ -12,7 +15,7 @@ const newCardData = (kind: Card['kind'], q: Quarter, lanes: string[]): Partial<C
 
 export function Roadmap() {
   const a = useApi(); const cards = a.data.cards;
-  const [q, setQ] = useState(''); const [st, setSt] = useState<CardStatus | 'moment' | ''>(''); const [extra, setExtra] = useState(readH); const [momOpen, setMomOpen] = useState(true);
+  const [q, setQ] = useState(''); const [st, setSt] = useState<CardStatus | 'moment' | ''>(''); const [extra, setExtra] = useState(readH); const [momOpen, setMomOpen] = useState(true); const [rv, setRv] = useState<RV>('delivery');
   const lanes = [...a.data.lanes.values()].sort((x, y) => x.order - y.order);
   const now = qNow();
   const quarters = useMemo(() => { const qs = [...cards.values()].map(c => c.q).filter(isQ); const max = qs.reduce((m, x) => qIdx(x) > qIdx(m) ? x : m, qAdd(now, 3));
@@ -42,6 +45,7 @@ export function Roadmap() {
   const expedited = caps.filter(c => c.expedited && match(c));
   return <section className="view roadmap" aria-labelledby="rm-h">
     <header className="vhead"><h1 id="rm-h">Roadmap</h1>
+      <Tabs<RV> tabs={[['delivery', 'Delivery'], ['strategic', 'Strategic'], ['discovery', 'Discovery'], ['timeline', 'Service timeline']]} cur={rv} onPick={setRv} label="Roadmap views" />
       <div className="stats" role="group" aria-label="Filter by status">
         <button type="button" className={!st ? 'on' : ''} onClick={() => setSt('')}><b>{caps.length}</b> items</button>
         <button type="button" className={st === 'moment' ? 'on' : ''} onClick={() => setSt(st === 'moment' ? '' : 'moment')}><b>{all.length - caps.length}</b> marketable moments</button>
@@ -50,7 +54,8 @@ export function Roadmap() {
       <div className="tools"><input type="search" className="search" placeholder="Filter cards" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter cards" />
         <button type="button" className="btn sm ghost" onClick={() => setH(extra + 1)}>+ Half-year</button>{lastHalfEmpty && <button type="button" className="btn sm ghost" onClick={() => setH(extra - 1)}>− Empty half-year</button>}</div>
     </header>
-    <div className="gridwrap" tabIndex={0} aria-label="Roadmap grid: lanes by quarter">
+    {rv === 'strategic' && <StrategicView />}{rv === 'discovery' && <DiscoveryView />}{rv === 'timeline' && <TimelineView />}
+    {rv === 'delivery' && <div className="gridwrap" tabIndex={0} aria-label="Roadmap grid: lanes by quarter">
       <div className="grid" style={{ gridTemplateColumns: `180px repeat(${quarters.length}, minmax(180px, 1fr))` }}>
         <div className="corner">Lane / quarter</div>
         {quarters.map(qq => <div key={qq} className={`qh${qq === now ? ' now' : ''}`}>{qLabel(qq)}{qq === now && <span> now</span>}</div>)}
@@ -60,7 +65,7 @@ export function Roadmap() {
         {lanes.map(l => <Lane key={l.id} l={l} quarters={quarters} Cell={Cell} list={caps.filter(c => c.lanes.includes(l.id) && match(c))} />)}
         {caps.some(c => !c.lanes.length) && <><div className="lh"><b>No lane</b></div>{quarters.map(qq => <Cell key={qq} lane={null} qq={qq} kind="capability" list={caps.filter(c => !c.lanes.length && c.q === qq && match(c))} />)}</>}
       </div>
-    </div>
+    </div>}
     {a.offline && <p className="offline" role="status">Connection lost — changes by others are not coming in. Retrying…</p>}
   </section>;
 }

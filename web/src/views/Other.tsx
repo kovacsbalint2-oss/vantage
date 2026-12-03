@@ -1,38 +1,10 @@
 import { useEffect, useState } from 'react';
-import { qLabel, type LogEntry, type TrashItem } from '@vantage/shared';
+import type { LogEntry, TrashItem } from '@vantage/shared';
 import { api } from '../api';
 import { useApi } from '../useApi';
 import { openModal, toast, write } from '../ui';
 import { openCard } from './CardDrawer';
 
-export function StrategyView() {
-  const a = useApi(); const s = a.data.strategy.get('main'); const caps = [...a.data.cards.values()].filter(c => c.kind !== 'moment');
-  if (!s) return <section className="view"><h1>Strategy</h1><p className="hint">No strategy recorded yet.</p></section>;
-  const on = caps.length ? Math.round(100 * caps.filter(c => s.goals.some(g => g.id === c.goal)).length / caps.length) : 0;
-  return <section className="view strat"><h1 className="vision">{s.vision}</h1>
-    <p className="kpis"><b>{on}%</b> of roadmap items serve a strategic goal</p>
-    <div className="goals">{s.goals.map(g => { const cs = caps.filter(c => c.goal === g.id); return <article key={g.id} className="goal"><h2><span className="gid">{g.id}</span> {g.title}</h2><p>{g.outcome}</p><p className="hint">Measure: {g.measure}{g.target ? ` · target ${g.target}` : ''}{g.by ? ` by ${g.by}` : ''}</p>
-      <ul>{cs.map(c => <li key={c.id}><button type="button" className="linkish" onClick={() => openCard(c.id)}>{c.title}</button> <span className="hint">{qLabel(c.q)} · {c.status}</span></li>)}</ul></article>; })}</div>
-    <div className="row"><div><h3>Principles</h3><ul>{s.principles.map(p => <li key={p}>{p}</li>)}</ul></div><div><h3>Not our goals</h3><ul>{s.nonGoals.map(p => <li key={p}>{p}</li>)}</ul></div></div>
-    <h3>Off strategy</h3><ul>{caps.filter(c => !s.goals.some(g => g.id === c.goal)).map(c => <li key={c.id}><button type="button" className="linkish" onClick={() => openCard(c.id)}>{c.title}</button></li>)}</ul>
-  </section>;
-}
-export function ConceptsView() {
-  const a = useApi(); const list = [...a.data.concepts.values()].sort((x, y) => x.priority - y.priority);
-  return <section className="view"><h1>Concepts</h1><p className="hint">Service concepts in priority order.</p>
-    <div className="clist">{list.map(k => { const cs = [...a.data.cards.values()].filter(c => c.concepts.includes(k.id)); return <article key={k.id} className="ccard"><span className={`cst s-${k.status}`}>{k.status}</span><h2>{k.title}</h2><p>{k.summary.pill}</p><p className="hint">{cs.length} roadmap item(s){cs.length ? ` · ${qLabel(cs.map(c => c.q).sort()[0])} – ${qLabel(cs.map(c => c.q).sort().slice(-1)[0])}` : ''}</p></article>; })}</div></section>;
-}
-export function DecisionsView() {
-  const a = useApi(); const list = [...a.data.decisions.values()];
-  return <section className="view"><h1>Decisions</h1><table className="tbl"><thead><tr><th>Decision</th><th>Decision maker</th><th>Wanted</th><th>Status</th><th>Affects</th></tr></thead><tbody>
-    {list.map(d => <tr key={d.id}><td><b>{d.title}</b><div className="hint">{d.subject}</div></td><td>{d.maker}</td><td>{qLabel(d.want)}</td><td>{d.status}</td><td>{d.cards.map(id => a.data.cards.get(id)).filter(Boolean).map(c => <button key={c!.id} type="button" className="linkish" onClick={() => openCard(c!.id)}>{c!.title}</button>)}</td></tr>)}</tbody></table></section>;
-}
-export function DepsView() {
-  const a = useApi(); const cards = [...a.data.cards.values()].filter(c => c.prereqs.length);
-  return <section className="view"><h1>Dependencies</h1><p className="hint">Item-level prerequisites. The concept-level map comes in the next phase.</p>
-    <table className="tbl"><thead><tr><th>Item</th><th>Quarter</th><th>Depends on</th></tr></thead><tbody>{cards.map(c => <tr key={c.id}><td><button type="button" className="linkish" onClick={() => openCard(c.id)}>{c.title}</button></td><td>{qLabel(c.q)}</td>
-      <td>{c.prereqs.map(p => a.data.cards.get(p)).filter(Boolean).map(p => <div key={p!.id}><button type="button" className="linkish" onClick={() => openCard(p!.id)}>{p!.title}</button> <span className={p!.q >= c.q && p!.status !== 'done' ? 'warn' : 'hint'}>{qLabel(p!.q)}</span></div>)}</td></tr>)}</tbody></table></section>;
-}
 const FIL: [string, string][] = [['', 'All'], ['cards', 'Roadmap'], ['concepts', 'Concepts'], ['decisions', 'Decisions'], ['strategy', 'Strategy'], ['system', 'System']];
 export function LogView() {
   useApi(); const [col, setCol] = useState(''); const [l, setL] = useState<LogEntry[] | null>(null); const [q, setQ] = useState('');

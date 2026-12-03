@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { COLLECTIONS, merge, same, type Collection, type Conflict, type LogEntry, type Patch, type Rec, type TrashItem } from '@vantage/shared';
 
 type Doc = Rec & Record<string, unknown>;
-interface Data { v: 1; seq: number; cols: Record<string, Record<string, Doc>>; log: LogEntry[]; trash: TrashItem[]; meta: Record<string, unknown> }
+interface Data { v: 1; seq: number; cols: Record<string, Record<string, Doc>>; log: LogEntry[]; trash: TrashItem[]; meta: Record<string, unknown>; versions?: Record<string, Doc[]> }
+const VERSIONED = new Set(['concepts', 'strategy']); const VER_MAX = 40;
 export interface Change { seq: number; col: string; id: string; deleted?: boolean; rec?: Doc }
 export class WriteError extends Error { constructor(public status: number, msg: string, public conflicts?: Conflict[], public current?: Doc) { super(msg); } }
 
@@ -32,6 +33,7 @@ export class Store {
   changes(since: number) { const first = this.feed[0]?.seq ?? this.d.seq + 1; return since + 1 < first ? null : this.feed.filter(c => c.seq > since); }
   logs(q: { col?: string; recId?: string; limit?: number } = {}) { let l = this.d.log; if (q.col) l = l.filter(e => e.col === q.col); if (q.recId) l = l.filter(e => e.recId === q.recId); return l.slice(-(q.limit || 500)).reverse(); }
   trash() { return [...this.d.trash].reverse(); }
+  versions(col: Collection, id: string) { return [...((this.d.versions || {})[`${col}/${id}`] || [])].reverse(); }
 
   private emit(col: string, id: string, rec?: Doc) { this.d.seq++; this.feed.push({ seq: this.d.seq, col, id, deleted: !rec, rec }); if (this.feed.length > FEED_MAX) this.feed.splice(0, this.feed.length - FEED_MAX); }
   private addLog(e: Omit<LogEntry, 'id' | 'at'>) { this.d.log.push({ id: newId('l'), at: now(), ...e }); if (this.d.log.length > LOG_MAX) this.d.log.splice(0, this.d.log.length - LOG_MAX); }
@@ -53,6 +55,7 @@ export class Store {
     const changes = Object.entries(apply).filter(([f, v]) => !same(cur[f], v)).map(([field, to]) => ({ field, from: cur[field], to }));
     if (!changes.length) return cur;
     const rec = { ...cur, ...apply, rev: cur.rev + 1, updatedAt: now(), updatedBy: by } as Doc;
+    if (VERSIONED.has(col)) { const vs = ((this.d.versions ||= {})[`${col}/${id}`] ||= []); vs.push(cur); if (vs.length > VER_MAX) vs.splice(0, vs.length - VER_MAX); }
     this.d.cols[col][id] = rec; this.emit(col, id, rec); this.addLog({ by, col, recId: id, title: this.title(rec), action, changes, reason: p.reason }); this.touch(); return rec;
   }
   /** several writes that belong together (a move with its dependents); all or nothing */

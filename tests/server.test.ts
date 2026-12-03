@@ -46,3 +46,19 @@ describe('api', () => {
     const ch = (await inj({ url: `/api/changes?since=${seq}` })).json(); expect(ch.changes).toHaveLength(1); expect(ch.changes[0].rec.status).toBe('dev');
   });
 });
+describe('versions and proposals', () => {
+  const admin = async () => { const l = await inj({ method: 'POST', url: '/api/login', payload: { password: 'pw' } }); const ck = l.cookies[0]; return { ...H, cookie: `${ck.name}=${ck.value}` }; };
+  it('keeps concept versions and restores one as a new version', async () => {
+    await inj({ method: 'PATCH', url: '/api/concepts/fleet', headers: H, payload: { baseRev: 1, base: { title: 'Fleet portal' }, set: { title: 'Fleet console' } } });
+    const vs = (await inj({ url: '/api/versions/concepts/fleet' })).json(); expect(vs[0]).toMatchObject({ rev: 1, title: 'Fleet portal' });
+    const r = await inj({ method: 'POST', url: '/api/versions/concepts/fleet/1/restore', headers: H }); expect(r.json()).toMatchObject({ title: 'Fleet portal', rev: 3 });
+  });
+  it('applies selected proposal items as admin, and undoes them', async () => {
+    const q = ctx.store.get('cards', 'c09')!.q as string;
+    const p = (await inj({ method: 'POST', url: '/api/proposals', headers: H, payload: { data: { title: 'Delay', summary: '', source: 't', status: 'pending', items: [{ op: 'move', cardId: 'c09', from: q, to: '35Q1', reason: 'r', sel: true }, { op: 'move', cardId: 'c08', from: 'x', to: '35Q1', reason: 'r', sel: true }] } } })).json();
+    expect((await inj({ method: 'POST', url: `/api/proposals/${p.id}/apply`, headers: H, payload: { sel: ['c09'] } })).statusCode).toBe(403);
+    const h = await admin(); const ap = await inj({ method: 'POST', url: `/api/proposals/${p.id}/apply`, headers: h, payload: { sel: ['c09'] } });
+    expect(ap.json().status).toBe('applied'); expect(ctx.store.get('cards', 'c09')!.q).toBe('35Q1'); expect(ctx.store.get('cards', 'c08')!.q).not.toBe('35Q1');
+    await inj({ method: 'POST', url: `/api/proposals/${p.id}/undo`, headers: h }); expect(ctx.store.get('cards', 'c09')!.q).toBe(q);
+  });
+});
