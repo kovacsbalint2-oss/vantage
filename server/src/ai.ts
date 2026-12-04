@@ -12,6 +12,7 @@ import {
   qLabel,
   qNow,
   type AiTask,
+  type CollectionTypes,
 } from '@vantage/shared';
 import { designSystem, onePagerTemplate } from './settings.js';
 import type { Store } from './store.js';
@@ -203,297 +204,302 @@ export const parseJson = (s: string): Record<string, unknown> => {
   }
 };
 
-/** builds the prompt for a task from the stored data (never from text the browser sends, except the person's instruction) */
-export function buildTask(
-  store: Store,
-  t: AiTask,
-  p: Record<string, string>,
-): { user: string; mockOf: () => Record<string, unknown> } {
-  const get = <C extends 'cards' | 'decisions' | 'concepts'>(col: C, id: string) => {
-    const r = store.get(col, id);
-    if (!r) throw new WriteError(404, `${col.slice(0, -1)} not found`);
-    return r;
-  };
-  const head = `${GUARD}\n\nStrategy:\n${brief(store)}\n\n${guide(store, t)}\n\n`;
-  const instr = p.instruction ? `\nInstruction from the person: ${p.instruction.slice(0, 2000)}` : '';
-  const stratCheck = `"strategy_check": {"aligned": true|false, "goal": "G1"|null, "note": string}`;
-  switch (t) {
-    case 'capability_writer': {
-      const c = get('cards', p.cardId);
-      return {
-        user: `${head}Task: write the capability specification.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"fields": {"goal": string, "why": string, "who": string, "scope": [string], "ac": [string], "success": [string], "out": [string]}, ${stratCheck}}`,
-        mockOf: () => ({
-          fields: {
-            goal: `Deliver “${c.title}” so that the user can complete the task without help.`,
-            why: 'It removes a manual step and supports the linked strategic goal.',
-            who: 'Primary: drivers. Secondary: support team.',
-            scope: c.spec.scope.length ? c.spec.scope : ['Main flow', 'Error states'],
-            ac: [
-              '## Main flow',
-              `A user can complete “${c.title}” end to end`,
-              'An error is explained with a next step',
-            ],
-            success: ['[to clarify] measurable target'],
-            out: ['Edge cases to clarify with the team'],
-          },
-          strategy_check: {
-            aligned: !!c.goal,
-            goal: c.goal || null,
-            note: c.goal ? 'Serves the linked goal.' : 'No strategic goal is linked.',
-          },
-        }),
-      };
-    }
-    case 'field': {
-      const c = get('cards', p.cardId);
-      return {
-        user: `${head}Task: rewrite the field “${p.field}”.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"value": string or [string] (same type as now)}`,
-        mockOf: () => {
-          const cur = p.field.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], c);
-          return { value: Array.isArray(cur) ? [...cur, 'Added by the AI'] : `${cur || ''} (rewritten)`.trim() };
+/** what every task builder gets: the store, the request parameters and the common prompt parts */
+interface TaskInput {
+  store: Store;
+  p: Record<string, string>;
+  get: <C extends 'cards' | 'decisions' | 'concepts'>(col: C, id: string) => CollectionTypes[C];
+  head: string;
+  instr: string;
+  stratCheck: string;
+}
+type TaskPrompt = { user: string; mockOf: () => Record<string, unknown> };
+
+/** one prompt builder per AI task; each reads only stored data, plus the person's instruction */
+const TASKS: Record<AiTask, (input: TaskInput) => TaskPrompt> = {
+  capability_writer: ({ p, get, head, instr, stratCheck }) => {
+    const c = get('cards', p.cardId);
+    return {
+      user: `${head}Task: write the capability specification.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"fields": {"goal": string, "why": string, "who": string, "scope": [string], "ac": [string], "success": [string], "out": [string]}, ${stratCheck}}`,
+      mockOf: () => ({
+        fields: {
+          goal: `Deliver “${c.title}” so that the user can complete the task without help.`,
+          why: 'It removes a manual step and supports the linked strategic goal.',
+          who: 'Primary: drivers. Secondary: support team.',
+          scope: c.spec.scope.length ? c.spec.scope : ['Main flow', 'Error states'],
+          ac: ['## Main flow', `A user can complete “${c.title}” end to end`, 'An error is explained with a next step'],
+          success: ['[to clarify] measurable target'],
+          out: ['Edge cases to clarify with the team'],
         },
-      };
-    }
-    case 'splitter': {
+        strategy_check: {
+          aligned: !!c.goal,
+          goal: c.goal || null,
+          note: c.goal ? 'Serves the linked goal.' : 'No strategic goal is linked.',
+        },
+      }),
+    };
+  },
+  field: ({ p, get, head, instr }) => {
+    const c = get('cards', p.cardId);
+    return {
+      user: `${head}Task: rewrite the field “${p.field}”.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"value": string or [string] (same type as now)}`,
+      mockOf: () => {
+        const cur = p.field.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], c);
+        return { value: Array.isArray(cur) ? [...cur, 'Added by the AI'] : `${cur || ''} (rewritten)`.trim() };
+      },
+    };
+  },
+  splitter: ({ p, get, head, instr }) => {
+    const c = get('cards', p.cardId);
+    return {
+      user: `${head}Task: split this capability.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"parts": [{"title": string, "why": string, "scope": [string]}]}`,
+      mockOf: () => ({
+        parts: [
+          {
+            title: `${c.title} — first slice`,
+            why: 'Smallest part with user value.',
+            scope: c.spec.scope.slice(0, Math.ceil(c.spec.scope.length / 2)),
+          },
+          {
+            title: `${c.title} — extension`,
+            why: 'Builds on the first slice.',
+            scope: c.spec.scope.slice(Math.ceil(c.spec.scope.length / 2)),
+          },
+        ],
+      }),
+    };
+  },
+  legal: ({ p, get, head, instr }) => {
+    const c = get('cards', p.cardId);
+    return {
+      user: `${head}Task: assess legal readiness.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"suggested": "red"|"yellow"|null, "why": string, "gaps": [string], "questions": [string]}`,
+      mockOf: () => ({
+        suggested: 'yellow',
+        why: 'Personal data is processed; the legal basis is not documented.',
+        gaps: ['Data processing agreement'],
+        questions: ['Who is the controller of the session data?'],
+      }),
+    };
+  },
+  decision_prep: ({ store, p, get, head, instr }) => {
+    const d = get('decisions', p.decisionId);
+    const cs = cards(store);
+    return {
+      user: `${head}Task: prepare this decision.${instr}\nDecision (JSON): ${JSON.stringify({ title: d.title, subject: d.subject, proposal: d.proposal, consequence: d.consequence, affected: decisionItems(d, cs).map(cardCtx), needed_by: decisionDue(d, cs).q })}\nReply: {"context": string, "situation": string, "options": [{"text": string, "pro": string, "con": string}]}`,
+      mockOf: () => ({
+        context: `The decision affects ${decisionItems(d, cs).length} roadmap item(s).`,
+        situation: d.subject || d.title,
+        options: [
+          {
+            text: 'Decide now with the current information',
+            pro: 'Delivery stays on plan',
+            con: 'Higher risk of rework',
+          },
+          { text: 'Wait one quarter for more information', pro: 'Better informed', con: 'Affected items slip' },
+        ],
+      }),
+    };
+  },
+  decision_update: ({ store, p, get, head }) => {
+    const d = get('decisions', p.decisionId);
+    const cs = cards(store);
+    const items = decisionItems(d, cs);
+    return {
+      user: `${head}Task: a decision was made. Propose the roadmap updates that follow from it; if none, return an empty list.\nDecision: ${d.title}\nWhat was decided: ${(p.text || d.decided?.text || '').slice(0, 3000)}\nAffected items (JSON): ${JSON.stringify(items.map(cardCtx))}\nFields you may change: q (quarter like 27Q3), spec.goal, spec.scope, spec.ac, spec.out.\nReply: {"summary": string, "changes": [{"cardId": string, "field": string, "value": string or [string], "why": string}]}`,
+      mockOf: () => ({
+        summary: 'One item needs a narrower scope.',
+        changes: items.slice(0, 1).map(c => ({
+          cardId: c.id,
+          field: 'spec.out',
+          value: [...c.spec.out, `Not covered after the decision “${d.title}”`],
+          why: 'The decision limits the first release.',
+        })),
+      }),
+    };
+  },
+  pi_scope: ({ store, p, head, instr }) => {
+    const pi = p.pi;
+    const cs = store
+      .list('cards')
+
+      .filter(c => c.q === pi && c.kind !== 'moment');
+    const cons = [...new Set(cs.flatMap(c => c.concepts))]
+      .map(k => store.get('concepts', k))
+      .filter((k): k is Concept => !!k);
+    return {
+      user: `${head}Task: write the PI objectives for ${pi}. Count only work planned for this PI.${instr}\nItems (JSON): ${JSON.stringify(cs.map(cardCtx))}\nConcepts (JSON): ${JSON.stringify(cons.map(k => ({ id: k.id, title: k.title, value: k.summary.value, kpis: k.kpis, deliverables: k.deliverables })))}\nReply: {"objectives": [{"title": string, "context": string, "caps": [cardId], "krs": [string], "prio": string, "deps": string, "deadline": string, "clarify": string, "goal": "G1"|""}]}`,
+      mockOf: () => ({
+        objectives: cons.map(k => ({
+          title: k.title,
+          context: `We deliver ${k.title} increments in ${qLabel(pi)} so that ${k.summary.value || 'users get value'}.`,
+          caps: cs.filter(c => c.concepts[0] === k.id).map(c => c.id),
+          krs: ['X items accepted by the product owner (X)'],
+          prio: 'Plannable',
+          deps: '',
+          deadline: '',
+          clarify: 'Target values',
+          goal: cs.find(c => c.concepts[0] === k.id)?.goal || '',
+        })),
+      }),
+    };
+  },
+  moments: ({ store, head }) => {
+    const now = qNow();
+    const ms = store
+      .list('cards')
+      .filter(c => c.kind === 'moment')
+      .map(c => c.pair?.id);
+    const cs = store
+      .list('cards')
+
+      .filter(c => c.kind !== 'moment' && c.status !== 'done' && qIdx(c.q) >= qIdx(now) && !ms.includes(c.id));
+    return {
+      user: `${head}Task: propose marketable moments (at most 12).\nFuture capabilities without a moment (JSON): ${JSON.stringify(cs.map(c => ({ id: c.id, title: c.title, quarter: c.q, lanes: c.lanes, goal: c.spec.goal })))}\nReply: {"moments": [{"cardId": string, "title": string, "outcome": string, "surface": string}]}`,
+      mockOf: () => ({
+        moments: cs.slice(0, 3).map(c => ({
+          cardId: c.id,
+          title: `${c.title} is live`,
+          outcome: `Customers notice: ${c.title.toLowerCase()}.`,
+          surface: c.lanes[0] || '',
+        })),
+      }),
+    };
+  },
+  dependencies: ({ store, head }) => {
+    const cons = store.list('concepts');
+    const g = store.get('graph', 'main');
+    return {
+      user: `${head}Task: find dependencies between these concepts.\nConcepts (JSON): ${JSON.stringify(cons.map(k => ({ id: k.id, title: k.title, summary: k.summary, elements: k.elements.map(e => e.name), external: k.external })))}\nExisting links (JSON): ${JSON.stringify(g?.edges || [])}\nReply: {"edges": [{"a": conceptId, "b": conceptId, "kind": "prerequisite"|"related", "label": string, "evidence": string, "confidence": "high"|"medium"|"low"}]}`,
+      mockOf: () => ({
+        edges:
+          cons.length > 2
+            ? [
+                {
+                  a: cons[2].id,
+                  b: cons[1].id,
+                  kind: 'related',
+                  label: 'shared tariff data',
+                  evidence: 'Both use tariffs per country.',
+                  confidence: 'medium',
+                },
+              ]
+            : [],
+      }),
+    };
+  },
+  exposure: ({ store, p, head, instr }) => {
+    const x = store.get('extdeps', p.extId);
+    if (!x) throw new WriteError(404, 'external dependency not found');
+    const cs = [...cards(store).values()];
+    const k = extConflict(x, cs);
+    return {
+      user: `${head}Task: propose the exposure of this external dependency.${instr}\nDependency (JSON): ${JSON.stringify({ name: x.name, org: x.org, type: x.type, desc: x.desc, expected: x.due, status: x.status, evidence: x.evidence, timing_conflict: k ? `expected ${k.due}, “${k.card.title}” starts ${k.start}` : null, affected: extItems(x, cs).map(c => ({ title: c.title, quarter: c.q, status: c.status, kind: c.kind })) })}\nReply: {"level": "high"|"mid"|"low", "why": string}`,
+      mockOf: () => ({
+        level: k ? 'high' : extItems(x, cs).length ? 'mid' : 'low',
+        why: k
+          ? `Arrives after “${k.card.title}” starts; no workaround is recorded.`
+          : 'Arrives in time; consequence of a delay is limited.',
+      }),
+    };
+  },
+  mockup: ({ store, p, get, head, instr }) => {
+    const ds = designSystem(store);
+    let name = '',
+      desc = '';
+    if (p.cardId) {
       const c = get('cards', p.cardId);
-      return {
-        user: `${head}Task: split this capability.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"parts": [{"title": string, "why": string, "scope": [string]}]}`,
-        mockOf: () => ({
-          parts: [
-            {
-              title: `${c.title} — first slice`,
-              why: 'Smallest part with user value.',
-              scope: c.spec.scope.slice(0, Math.ceil(c.spec.scope.length / 2)),
-            },
-            {
-              title: `${c.title} — extension`,
-              why: 'Builds on the first slice.',
-              scope: c.spec.scope.slice(Math.ceil(c.spec.scope.length / 2)),
-            },
-          ],
-        }),
-      };
-    }
-    case 'legal': {
-      const c = get('cards', p.cardId);
-      return {
-        user: `${head}Task: assess legal readiness.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"suggested": "red"|"yellow"|null, "why": string, "gaps": [string], "questions": [string]}`,
-        mockOf: () => ({
-          suggested: 'yellow',
-          why: 'Personal data is processed; the legal basis is not documented.',
-          gaps: ['Data processing agreement'],
-          questions: ['Who is the controller of the session data?'],
-        }),
-      };
-    }
-    case 'decision_prep': {
-      const d = get('decisions', p.decisionId);
-      const cs = cards(store);
-      return {
-        user: `${head}Task: prepare this decision.${instr}\nDecision (JSON): ${JSON.stringify({ title: d.title, subject: d.subject, proposal: d.proposal, consequence: d.consequence, affected: decisionItems(d, cs).map(cardCtx), needed_by: decisionDue(d, cs).q })}\nReply: {"context": string, "situation": string, "options": [{"text": string, "pro": string, "con": string}]}`,
-        mockOf: () => ({
-          context: `The decision affects ${decisionItems(d, cs).length} roadmap item(s).`,
-          situation: d.subject || d.title,
-          options: [
-            {
-              text: 'Decide now with the current information',
-              pro: 'Delivery stays on plan',
-              con: 'Higher risk of rework',
-            },
-            { text: 'Wait one quarter for more information', pro: 'Better informed', con: 'Affected items slip' },
-          ],
-        }),
-      };
-    }
-    case 'decision_update': {
-      const d = get('decisions', p.decisionId);
-      const cs = cards(store);
-      const items = decisionItems(d, cs);
-      return {
-        user: `${head}Task: a decision was made. Propose the roadmap updates that follow from it; if none, return an empty list.\nDecision: ${d.title}\nWhat was decided: ${(p.text || d.decided?.text || '').slice(0, 3000)}\nAffected items (JSON): ${JSON.stringify(items.map(cardCtx))}\nFields you may change: q (quarter like 27Q3), spec.goal, spec.scope, spec.ac, spec.out.\nReply: {"summary": string, "changes": [{"cardId": string, "field": string, "value": string or [string], "why": string}]}`,
-        mockOf: () => ({
-          summary: 'One item needs a narrower scope.',
-          changes: items.slice(0, 1).map(c => ({
-            cardId: c.id,
-            field: 'spec.out',
-            value: [...c.spec.out, `Not covered after the decision “${d.title}”`],
-            why: 'The decision limits the first release.',
-          })),
-        }),
-      };
-    }
-    case 'pi_scope': {
-      const pi = p.pi;
-      const cs = store
-        .list('cards')
-
-        .filter(c => c.q === pi && c.kind !== 'moment');
-      const cons = [...new Set(cs.flatMap(c => c.concepts))]
-        .map(k => store.get('concepts', k))
-        .filter((k): k is Concept => !!k);
-      return {
-        user: `${head}Task: write the PI objectives for ${pi}. Count only work planned for this PI.${instr}\nItems (JSON): ${JSON.stringify(cs.map(cardCtx))}\nConcepts (JSON): ${JSON.stringify(cons.map(k => ({ id: k.id, title: k.title, value: k.summary.value, kpis: k.kpis, deliverables: k.deliverables })))}\nReply: {"objectives": [{"title": string, "context": string, "caps": [cardId], "krs": [string], "prio": string, "deps": string, "deadline": string, "clarify": string, "goal": "G1"|""}]}`,
-        mockOf: () => ({
-          objectives: cons.map(k => ({
-            title: k.title,
-            context: `We deliver ${k.title} increments in ${qLabel(pi)} so that ${k.summary.value || 'users get value'}.`,
-            caps: cs.filter(c => c.concepts[0] === k.id).map(c => c.id),
-            krs: ['X items accepted by the product owner (X)'],
-            prio: 'Plannable',
-            deps: '',
-            deadline: '',
-            clarify: 'Target values',
-            goal: cs.find(c => c.concepts[0] === k.id)?.goal || '',
-          })),
-        }),
-      };
-    }
-    case 'moments': {
-      const now = qNow();
-      const ms = store
-        .list('cards')
-        .filter(c => c.kind === 'moment')
-        .map(c => c.pair?.id);
-      const cs = store
-        .list('cards')
-
-        .filter(c => c.kind !== 'moment' && c.status !== 'done' && qIdx(c.q) >= qIdx(now) && !ms.includes(c.id));
-      return {
-        user: `${head}Task: propose marketable moments (at most 12).\nFuture capabilities without a moment (JSON): ${JSON.stringify(cs.map(c => ({ id: c.id, title: c.title, quarter: c.q, lanes: c.lanes, goal: c.spec.goal })))}\nReply: {"moments": [{"cardId": string, "title": string, "outcome": string, "surface": string}]}`,
-        mockOf: () => ({
-          moments: cs.slice(0, 3).map(c => ({
-            cardId: c.id,
-            title: `${c.title} is live`,
-            outcome: `Customers notice: ${c.title.toLowerCase()}.`,
-            surface: c.lanes[0] || '',
-          })),
-        }),
-      };
-    }
-    case 'dependencies': {
-      const cons = store.list('concepts');
-      const g = store.get('graph', 'main');
-      return {
-        user: `${head}Task: find dependencies between these concepts.\nConcepts (JSON): ${JSON.stringify(cons.map(k => ({ id: k.id, title: k.title, summary: k.summary, elements: k.elements.map(e => e.name), external: k.external })))}\nExisting links (JSON): ${JSON.stringify(g?.edges || [])}\nReply: {"edges": [{"a": conceptId, "b": conceptId, "kind": "prerequisite"|"related", "label": string, "evidence": string, "confidence": "high"|"medium"|"low"}]}`,
-        mockOf: () => ({
-          edges:
-            cons.length > 2
-              ? [
-                  {
-                    a: cons[2].id,
-                    b: cons[1].id,
-                    kind: 'related',
-                    label: 'shared tariff data',
-                    evidence: 'Both use tariffs per country.',
-                    confidence: 'medium',
-                  },
-                ]
-              : [],
-        }),
-      };
-    }
-
-    case 'exposure': {
-      const x = store.get('extdeps', p.extId);
-      if (!x) throw new WriteError(404, 'external dependency not found');
-      const cs = [...cards(store).values()];
-      const k = extConflict(x, cs);
-      return {
-        user: `${head}Task: propose the exposure of this external dependency.${instr}\nDependency (JSON): ${JSON.stringify({ name: x.name, org: x.org, type: x.type, desc: x.desc, expected: x.due, status: x.status, evidence: x.evidence, timing_conflict: k ? `expected ${k.due}, “${k.card.title}” starts ${k.start}` : null, affected: extItems(x, cs).map(c => ({ title: c.title, quarter: c.q, status: c.status, kind: c.kind })) })}\nReply: {"level": "high"|"mid"|"low", "why": string}`,
-        mockOf: () => ({
-          level: k ? 'high' : extItems(x, cs).length ? 'mid' : 'low',
-          why: k
-            ? `Arrives after “${k.card.title}” starts; no workaround is recorded.`
-            : 'Arrives in time; consequence of a delay is limited.',
-        }),
-      };
-    }
-    case 'mockup': {
-      const ds = designSystem(store);
-      let name = '',
-        desc = '';
-      if (p.cardId) {
-        const c = get('cards', p.cardId);
-        name = c.title;
-        desc = [c.spec.goal, ...c.spec.scope].filter(Boolean).join('. ');
-      } else {
-        const k = get('concepts', p.conceptId);
-        const e = k.elements.find(x => x.id === p.elementId);
-        if (!e) throw new WriteError(404, 'element not found');
-        name = e.name;
-        desc = `${e.desc} (concept: ${k.title}; ${k.summary.pill})`;
-      }
-      const plat = p.platform === 'web' ? 'web' : 'mobile';
-      return {
-        user: `${head}Task: sketch the screens (${plat}) for “${name}”.${instr}\nWhat it does: ${desc.slice(0, 2000)}\nDesign system: ${ds?.name ? `${ds.name}. ${ds.text}`.slice(0, 3000) : 'none — use common patterns'}${ds?.nav?.length ? `\nMobile navigation: ${ds.nav.join(', ')}` : ''}${ds?.menu?.length ? `\nWeb menu: ${ds.menu.join(', ')}` : ''}\nBlock types: title, text, button, input, list (items), card (text + items), tabs (items), notice, image.\nReply: {"screens": [{"title": string, "blocks": [{"t": type, "text": string, "items": [string]}]}]}`,
-        mockOf: () => ({ screens: mockupRules(name, desc) }),
-      };
-    }
-    case 'one_pager': {
+      name = c.title;
+      desc = [c.spec.goal, ...c.spec.scope].filter(Boolean).join('. ');
+    } else {
       const k = get('concepts', p.conceptId);
-      const tpl = onePagerTemplate(store);
-      const boxes = tpl?.boxes?.length === 6 ? tpl.boxes : OP_BOXES;
-      const cs = [...cards(store).values()];
-      return {
-        user: `${head}Task: write a one-page summary of this concept for a sponsor. Boxes in this order (titles fixed): ${boxes.map((b, i) => `${i + 1}. ${b}`).join('; ')}. Key figures (3–4) only from the KPIs given, with their source.${instr}\nConcept (JSON): ${JSON.stringify({ title: k.title, status: k.status, summary: k.summary, kpis: k.kpis, vision: k.vision, elements: k.elements.map(e => ({ name: e.name, desc: e.desc })), flow: k.flow, deliverables: k.deliverables.map(d => ({ name: d.name, exit: d.exit })), external: k.external, open_questions: k.questions.filter(q => q.state === 'open').map(q => q.q) })}\nReply: {"title": string, "meta": string, "stats": [{"k": string, "v": string, "src": string}], "boxes": [{"h": string, "items": [string]}]}`,
-        mockOf: () => {
-          const r = onePagerRules(k, cs, boxes);
-          return { title: r.title, meta: r.meta, stats: r.stats, boxes: r.boxes };
-        },
-      };
+      const e = k.elements.find(x => x.id === p.elementId);
+      if (!e) throw new WriteError(404, 'element not found');
+      name = e.name;
+      desc = `${e.desc} (concept: ${k.title}; ${k.summary.pill})`;
     }
-    case 'concept_from_text': {
-      const text = String(p.text || '').slice(0, 20000);
-      if (!text.trim()) throw new WriteError(400, 'paste the text first');
-      return {
-        user: `${head}Task: turn this text into a service concept.${instr}\nText:\n${text}\nReply: {"title": string, "summary": {"pill": string, "problem": string, "goal": string, "why": string, "value": string}, "elements": [{"name": string, "desc": string}], "flow": [string], "kpis": [{"name": string, "what": string, "base": string, "target": string}], "external": [string], "questions": [string]}`,
-        mockOf: () => {
-          const first = text
-            .split('\n')
-            .map(x => x.trim())
-            .filter(Boolean);
-          return {
-            title: (first[0] || 'New concept').slice(0, 80),
-            summary: { pill: (first[1] || '').slice(0, 140), problem: '', goal: '', why: '', value: '' },
-            elements: first.slice(2, 5).map(n => ({ name: n.slice(0, 60), desc: '' })),
-            flow: [],
-            kpis: [],
-            external: [],
-            questions: ['Who is the owner?'],
-          };
-        },
-      };
-    }
-    case 'derive': {
-      const st = store.get('strategy', 'main');
-      const g = st?.goals.find(x => x.id === p.goalId);
-      if (!g) throw new WriteError(404, 'goal not found');
-      const serving = [...cards(store).values()].filter(c => c.goal === g.id);
-      const lanes = store.list('lanes').map(l => l.id);
-      return {
-        user: `${head}Task: derive capabilities for the goal ${g.id} “${g.title}” (outcome: ${g.outcome}; measure: ${g.measure}${g.target ? `; target: ${g.target}` : ''}).${instr}\nAlready serving it: ${JSON.stringify(serving.map(c => ({ title: c.title, quarter: c.q })))}\nLanes: ${lanes.join(', ')}. Quarters look like ${qNow()}.\nReply: {"capabilities": [{"title": string, "why": string, "contribution": string, "lanes": [string], "q": string}]}`,
-        mockOf: () => ({
-          capabilities: [
-            {
-              title: `${g.title}: first step`,
-              why: `Moves ${g.measure || 'the measure'}.`,
-              contribution: '[to clarify] expected effect',
-              lanes: lanes.slice(0, 1),
-              q: qAdd(qNow(), 1),
-            },
-            {
-              title: `${g.title}: follow-up`,
-              why: 'Builds on the first step.',
-              contribution: '[to clarify]',
-              lanes: lanes.slice(1, 2),
-              q: qAdd(qNow(), 2),
-            },
-          ],
-        }),
-      };
-    }
-  }
-  throw new WriteError(400, 'unknown task');
+    const plat = p.platform === 'web' ? 'web' : 'mobile';
+    return {
+      user: `${head}Task: sketch the screens (${plat}) for “${name}”.${instr}\nWhat it does: ${desc.slice(0, 2000)}\nDesign system: ${ds?.name ? `${ds.name}. ${ds.text}`.slice(0, 3000) : 'none — use common patterns'}${ds?.nav?.length ? `\nMobile navigation: ${ds.nav.join(', ')}` : ''}${ds?.menu?.length ? `\nWeb menu: ${ds.menu.join(', ')}` : ''}\nBlock types: title, text, button, input, list (items), card (text + items), tabs (items), notice, image.\nReply: {"screens": [{"title": string, "blocks": [{"t": type, "text": string, "items": [string]}]}]}`,
+      mockOf: () => ({ screens: mockupRules(name, desc) }),
+    };
+  },
+  one_pager: ({ store, p, get, head, instr }) => {
+    const k = get('concepts', p.conceptId);
+    const tpl = onePagerTemplate(store);
+    const boxes = tpl?.boxes?.length === 6 ? tpl.boxes : OP_BOXES;
+    const cs = [...cards(store).values()];
+    return {
+      user: `${head}Task: write a one-page summary of this concept for a sponsor. Boxes in this order (titles fixed): ${boxes.map((b, i) => `${i + 1}. ${b}`).join('; ')}. Key figures (3–4) only from the KPIs given, with their source.${instr}\nConcept (JSON): ${JSON.stringify({ title: k.title, status: k.status, summary: k.summary, kpis: k.kpis, vision: k.vision, elements: k.elements.map(e => ({ name: e.name, desc: e.desc })), flow: k.flow, deliverables: k.deliverables.map(d => ({ name: d.name, exit: d.exit })), external: k.external, open_questions: k.questions.filter(q => q.state === 'open').map(q => q.q) })}\nReply: {"title": string, "meta": string, "stats": [{"k": string, "v": string, "src": string}], "boxes": [{"h": string, "items": [string]}]}`,
+      mockOf: () => {
+        const r = onePagerRules(k, cs, boxes);
+        return { title: r.title, meta: r.meta, stats: r.stats, boxes: r.boxes };
+      },
+    };
+  },
+  concept_from_text: ({ p, head, instr }) => {
+    const text = String(p.text || '').slice(0, 20000);
+    if (!text.trim()) throw new WriteError(400, 'paste the text first');
+    return {
+      user: `${head}Task: turn this text into a service concept.${instr}\nText:\n${text}\nReply: {"title": string, "summary": {"pill": string, "problem": string, "goal": string, "why": string, "value": string}, "elements": [{"name": string, "desc": string}], "flow": [string], "kpis": [{"name": string, "what": string, "base": string, "target": string}], "external": [string], "questions": [string]}`,
+      mockOf: () => {
+        const first = text
+          .split('\n')
+          .map(x => x.trim())
+          .filter(Boolean);
+        return {
+          title: (first[0] || 'New concept').slice(0, 80),
+          summary: { pill: (first[1] || '').slice(0, 140), problem: '', goal: '', why: '', value: '' },
+          elements: first.slice(2, 5).map(n => ({ name: n.slice(0, 60), desc: '' })),
+          flow: [],
+          kpis: [],
+          external: [],
+          questions: ['Who is the owner?'],
+        };
+      },
+    };
+  },
+  derive: ({ store, p, head, instr }) => {
+    const st = store.get('strategy', 'main');
+    const g = st?.goals.find(x => x.id === p.goalId);
+    if (!g) throw new WriteError(404, 'goal not found');
+    const serving = [...cards(store).values()].filter(c => c.goal === g.id);
+    const lanes = store.list('lanes').map(l => l.id);
+    return {
+      user: `${head}Task: derive capabilities for the goal ${g.id} “${g.title}” (outcome: ${g.outcome}; measure: ${g.measure}${g.target ? `; target: ${g.target}` : ''}).${instr}\nAlready serving it: ${JSON.stringify(serving.map(c => ({ title: c.title, quarter: c.q })))}\nLanes: ${lanes.join(', ')}. Quarters look like ${qNow()}.\nReply: {"capabilities": [{"title": string, "why": string, "contribution": string, "lanes": [string], "q": string}]}`,
+      mockOf: () => ({
+        capabilities: [
+          {
+            title: `${g.title}: first step`,
+            why: `Moves ${g.measure || 'the measure'}.`,
+            contribution: '[to clarify] expected effect',
+            lanes: lanes.slice(0, 1),
+            q: qAdd(qNow(), 1),
+          },
+          {
+            title: `${g.title}: follow-up`,
+            why: 'Builds on the first step.',
+            contribution: '[to clarify]',
+            lanes: lanes.slice(1, 2),
+            q: qAdd(qNow(), 2),
+          },
+        ],
+      }),
+    };
+  },
+};
+
+/** builds the prompt for a task from the stored data (never from text the browser sends, except the person's instruction) */
+export function buildTask(store: Store, t: AiTask, p: Record<string, string>): TaskPrompt {
+  const build = TASKS[t];
+  if (!build) throw new WriteError(400, 'unknown task');
+  return build({
+    store,
+    p,
+    get: (col, id) => store.need(col, id),
+    head: `${GUARD}\n\nStrategy:\n${brief(store)}\n\n${guide(store, t)}\n\n`,
+    instr: p.instruction ? `\nInstruction from the person: ${p.instruction.slice(0, 2000)}` : '',
+    stratCheck: `"strategy_check": {"aligned": true|false, "goal": "G1"|null, "note": string}`,
+  });
 }
 export function improvePrompt(store: Store, t: AiTask) {
   const k = store.need('skills', t);

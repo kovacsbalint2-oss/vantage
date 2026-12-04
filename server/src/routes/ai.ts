@@ -1,6 +1,7 @@
 import { WriteError } from '../store.js';
 import { buildTask, callModel, improvePrompt, parseJson } from '../ai.js';
-import { AI_TASKS, cleanScreens, isQ, type AiTask, type Feedback, type ProposalItem } from '@vantage/shared';
+import { AI_TASKS, type AiTask, type Feedback } from '@vantage/shared';
+import { AFTER } from '../ai-after.js';
 import type { Ctx } from './context.js';
 
 /** AI tasks (admin only), the guideline improver and team feedback; results are proposals a person reviews. */
@@ -34,65 +35,8 @@ export function registerAi(ctx: Ctx) {
     const { user, mockOf } = buildTask(store, t, p);
     const out = await run(user, mockOf, t);
     store.logSystem(by, `AI: ${t}`, p.cardId || p.decisionId || p.pi || '');
-    if (t === 'exposure') {
-      if (!['high', 'mid', 'low'].includes(String(out.level)))
-        throw new WriteError(502, 'The AI gave no usable exposure level.');
-      const x = store.get('extdeps', p.extId)!;
-      store.update(
-        'extdeps',
-        p.extId,
-        {
-          baseRev: x.rev,
-          base: { aiExposure: x.aiExposure },
-          set: { aiExposure: { level: out.level, why: String(out.why || '') } },
-          reason: 'AI exposure proposal (not applied)',
-        },
-        by,
-      );
-    }
-    if (t === 'mockup') out.screens = cleanScreens(out.screens);
-    if (t === 'legal' && out.suggested === 'green') {
-      out.suggested = null;
-      out.note = 'The AI suggested green; the system does not accept that — only a person sets green.';
-    }
-    if (t === 'decision_update') {
-      const d = store.get('decisions', p.decisionId)!;
-      const allowed = new Set(['q', 'spec.goal', 'spec.scope', 'spec.ac', 'spec.out']);
-      const items: ProposalItem[] = (
-        (out.changes as { cardId: string; field: string; value: unknown; why: string }[]) || []
-      )
-        .filter(x => store.get('cards', x.cardId) && allowed.has(x.field) && (x.field !== 'q' || isQ(x.value)))
-        .map(x => {
-          const c = store.need('cards', x.cardId);
-          return x.field === 'q'
-            ? { op: 'move', cardId: x.cardId, from: c.q, to: String(x.value), reason: x.why, sel: true }
-            : {
-                op: 'field',
-                cardId: x.cardId,
-                field: x.field,
-                from: x.field.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], c),
-                to: x.value,
-                reason: x.why,
-                sel: true,
-              };
-        });
-      if (!items.length)
-        return { summary: out.summary, proposal: null, note: 'The decision does not need a roadmap update.' };
-      const prop = store.create(
-        'proposals',
-        {
-          title: `After the decision “${d.title}”`,
-          summary: String(out.summary || ''),
-          source: `decision:${d.id}`,
-          status: 'pending',
-          items,
-        },
-        by,
-        'AI proposal after a decision',
-      );
-      return { summary: out.summary, proposal: prop };
-    }
-    return out;
+    const after = AFTER[t];
+    return after ? after(out, { store, p, by }) : out;
   });
   app.post('/api/ai-improve/:task', async r => {
     const t = (r.params as { task: string }).task as AiTask;

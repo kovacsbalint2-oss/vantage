@@ -1,5 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { STATUS, isQ, lateDeps, qAdd, qIdx, qLabel, qNow, type Card, type LogEntry } from '@vantage/shared';
+import {
+  STATUS,
+  isQ,
+  lateDeps,
+  qAdd,
+  qIdx,
+  qLabel,
+  qNow,
+  type Card,
+  type Lane,
+  type LogEntry,
+  type Strategy,
+} from '@vantage/shared';
 import { api } from '../api';
 import { useApi } from '../useApi';
 import { confirmLeave, openModal, setDirty, toast, write } from '../ui';
@@ -245,384 +257,23 @@ export function CardDrawer() {
       </div>
       <AiMarks c={c} />
       <JiraConflicts only={c.id} />
-      <div className="row">
-        <label className="field">
-          Quarter
-          <select value={c.q} disabled={ro} onChange={e => moveCard(c, e.target.value, c.lanes)}>
-            {quarters.map(q => (
-              <option key={q} value={q}>
-                {qLabel(q)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!moment && (
-          <label className="field">
-            Status
-            <select
-              value={c.status}
-              disabled={ro}
-              onChange={async e => {
-                const s = e.target.value as Card['status'];
-                if (s === 'blocked') {
-                  const r = await openModal<string>(close => <ReasonForm title="Why is it blocked?" onDone={close} />);
-                  if (r) save({ status: s, blockedReason: r }, r);
-                } else save({ status: s });
-              }}
-            >
-              {STATUS.map(s => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
+      <PlanningRow c={c} ro={ro} save={save} quarters={quarters} moment={moment} />
       {c.status === 'blocked' && c.blockedReason && <p className="warnline">Blocked: {c.blockedReason}</p>}
       {moment ? (
         <>
-          <Field
-            id="cd-out"
-            label="What do we achieve?"
-            hint="one sentence"
-            value={c.outcome || ''}
-            ro={ro}
-            onSave={val => save({ outcome: val as string })}
-          />
-          <label className="field">
-            Moves together with
-            <select
-              value={c.pair ? `${c.pair.type}:${c.pair.id}` : ''}
-              disabled={ro}
-              onChange={e => {
-                const [t, i] = e.target.value.split(':');
-                save({ pair: i ? { type: t as 'card' | 'concept', id: i } : undefined });
-              }}
-            >
-              <option value="">— nothing —</option>
-              <optgroup label="Capabilities">
-                {[...cards.values()]
-                  .filter(x => x.kind !== 'moment')
-                  .map(x => (
-                    <option key={x.id} value={`card:${x.id}`}>
-                      {x.title}
-                    </option>
-                  ))}
-              </optgroup>
-              <optgroup label="Concepts">
-                {[...a.data.concepts.values()].map(x => (
-                  <option key={x.id} value={`concept:${x.id}`}>
-                    {x.title}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
+          <MomentFields c={c} ro={ro} save={save} cards={cards} a={a} />
         </>
       ) : (
         <>
-          <fieldset className="field">
-            <legend>
-              Lanes <span className="hint">the first is the primary; one card, shown in each lane</span>
-            </legend>
-            <div className="checks">
-              {lanes.map(l => (
-                <label key={l.id}>
-                  <input
-                    type="checkbox"
-                    disabled={ro}
-                    checked={c.lanes.includes(l.id)}
-                    onChange={e =>
-                      save({ lanes: e.target.checked ? [...c.lanes, l.id] : c.lanes.filter(x => x !== l.id) })
-                    }
-                  />{' '}
-                  {l.name}
-                  {c.lanes[0] === l.id ? ' (primary)' : ''}
-                  {c.lanes.includes(l.id) && c.lanes[0] !== l.id && !ro ? (
-                    <button
-                      type="button"
-                      className="linkish"
-                      onClick={e => {
-                        e.preventDefault();
-                        save({ lanes: [l.id, ...c.lanes.filter(x => x !== l.id)] });
-                      }}
-                    >
-                      {' '}
-                      make primary
-                    </button>
-                  ) : null}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div className="row">
-            <label className="field">
-              Strategic goal
-              <select value={c.goal || ''} disabled={ro} onChange={e => save({ goal: e.target.value })}>
-                <option value="">— off strategy —</option>
-                {strat?.goals.map(g => (
-                  <option key={g.id} value={g.id}>
-                    {g.id} — {g.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <OffStrategy c={c} />
-            <label className="field">
-              Concept
-              <select
-                value={c.concepts[0] || ''}
-                disabled={ro}
-                onChange={e =>
-                  save({
-                    concepts: e.target.value ? [e.target.value, ...c.concepts.filter(x => x !== e.target.value)] : [],
-                  })
-                }
-              >
-                <option value="">— none —</option>
-                {[...a.data.concepts.values()].map(k => (
-                  <option key={k.id} value={k.id}>
-                    {k.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {a.me.role === 'admin' && (
-            <label className="chk">
-              <input
-                type="checkbox"
-                checked={!!c.expedited}
-                onChange={e =>
-                  save(
-                    { expedited: e.target.checked },
-                    e.target.checked ? 'Marked expedited' : 'Expedited mark removed',
-                  )
-                }
-              />{' '}
-              Expedited (also shown in the Expedited lane)
-            </label>
-          )}
+          <CapabilityFields c={c} ro={ro} strat={strat} save={save} lanes={lanes} a={a} />
 
-          <section className="dsec">
-            <h3>Capability specification</h3>
-            <Field
-              id="cd-goal"
-              label="Goal"
-              area
-              value={c.spec.goal}
-              ro={ro}
-              onSave={spec('goal')}
-              ai={<AiFieldBtn c={c} path="spec.goal" label="Goal" />}
-            />
-            <Field
-              id="cd-why"
-              label="Why are we doing this?"
-              area
-              value={c.spec.why}
-              ro={ro}
-              onSave={spec('why')}
-              ai={<AiFieldBtn c={c} path="spec.why" label="Why are we doing this?" />}
-            />
-            <Field
-              id="cd-who"
-              label="Who is it for?"
-              value={c.spec.who}
-              ro={ro}
-              onSave={spec('who')}
-              ai={<AiFieldBtn c={c} path="spec.who" label="Who is it for?" />}
-            />
-            <Field
-              id="cd-scope"
-              label="Scope"
-              hint="one item per line"
-              list
-              value={c.spec.scope}
-              ro={ro}
-              onSave={spec('scope')}
-              ai={<AiFieldBtn c={c} path="spec.scope" label="Scope" />}
-            />
-            <Field
-              id="cd-ac"
-              label="Acceptance criteria"
-              hint="one per line, testable"
-              list
-              value={c.spec.ac}
-              ro={ro}
-              onSave={spec('ac')}
-              ai={<AiFieldBtn c={c} path="spec.ac" label="Acceptance criteria" />}
-            />
-            <Field
-              id="cd-succ"
-              label="Success criteria"
-              hint="one per line"
-              list
-              value={c.spec.success}
-              ro={ro}
-              onSave={spec('success')}
-              ai={<AiFieldBtn c={c} path="spec.success" label="Success criteria" />}
-            />
-            <Field
-              id="cd-out2"
-              label="Out of scope / to clarify"
-              hint="one per line"
-              list
-              value={c.spec.out}
-              ro={ro}
-              onSave={spec('out')}
-              ai={<AiFieldBtn c={c} path="spec.out" label="Out of scope / to clarify" />}
-            />
-            <Field id="cd-notes" label="Notes and links" area value={c.spec.notes} ro={ro} onSave={spec('notes')} />
-          </section>
-          <section className="dsec">
-            <h3>Legal readiness</h3>
-            <label className="field">
-              Status
-              <select
-                value={c.legal.state}
-                disabled={ro}
-                onChange={e => save({ legal: { ...c.legal, state: e.target.value as Card['legal']['state'] } })}
-              >
-                <option value="">not rated</option>
-                <option value="red">Red — blocking issue</option>
-                <option value="yellow">Yellow — in progress, open questions</option>
-                <option value="green">Green — fine for this stage</option>
-              </select>
-            </label>
-            <Field
-              id="cd-lch"
-              label="Legislative changes needed"
-              area
-              value={c.legal.changes}
-              ro={ro}
-              onSave={legal('changes')}
-            />
-            <Field
-              id="cd-lta"
-              label="Remaining legal tasks"
-              area
-              value={c.legal.tasks}
-              ro={ro}
-              onSave={legal('tasks')}
-            />
-            <div className="row">
-              <Field id="cd-low" label="Owner" value={c.legal.owner} ro={ro} onSave={legal('owner')} />
-              <Field id="cd-ldu" label="Target date" value={c.legal.due} ro={ro} onSave={legal('due')} />
-            </div>
-            <Field id="cd-lnx" label="Next step" value={c.legal.next} ro={ro} onSave={legal('next')} />
-          </section>
-          <section className="dsec">
-            <h3>Dependencies</h3>
-            {late.length > 0 && (
-              <p className="warnline">
-                ⚠ A prerequisite is planned in the same or a later quarter:{' '}
-                {late.map(x => `${x.title} (${qLabel(x.q)})`).join(', ')}
-              </p>
-            )}
-            <h4>Prerequisites</h4>
-            <ul className="deps">
-              {c.prereqs
-                .map(p => cards.get(p))
-                .filter((x): x is Card => !!x)
-                .map(p => (
-                  <li key={p.id}>
-                    <button type="button" className="linkish" onClick={() => openCard(p.id)}>
-                      {p.title}
-                    </button>{' '}
-                    <span className="hint">{qLabel(p.q)}</span>
-                    {!ro && (
-                      <button
-                        type="button"
-                        className="ib"
-                        aria-label={`Remove ${p.title}`}
-                        onClick={() =>
-                          save({ prereqs: c.prereqs.filter(x => x !== p.id) }, `Prerequisite removed: ${p.title}`)
-                        }
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </li>
-                ))}
-              {!c.prereqs.length && <li className="hint">None.</li>}
-            </ul>
-            {!ro && (
-              <select
-                aria-label="Add a prerequisite"
-                value=""
-                onChange={e =>
-                  e.target.value &&
-                  save(
-                    { prereqs: [...c.prereqs, e.target.value] },
-                    `Prerequisite added: ${cards.get(e.target.value)?.title}`,
-                  )
-                }
-              >
-                <option value="">+ Add a prerequisite…</option>
-                {[...cards.values()]
-                  .filter(
-                    x => x.id !== c.id && x.kind !== 'moment' && !c.prereqs.includes(x.id) && !x.prereqs.includes(c.id),
-                  )
-                  .sort((x, y) => x.title.localeCompare(y.title))
-                  .map(x => (
-                    <option key={x.id} value={x.id}>
-                      {x.title} ({qLabel(x.q)})
-                    </option>
-                  ))}
-              </select>
-            )}
-            <h4>Builds on this</h4>
-            <ul className="deps">
-              {dependents.map(d => (
-                <li key={d.id}>
-                  <button type="button" className="linkish" onClick={() => openCard(d.id)}>
-                    {d.title}
-                  </button>{' '}
-                  <span className="hint">{qLabel(d.q)}</span>
-                </li>
-              ))}
-              {!dependents.length && <li className="hint">None.</li>}
-            </ul>
-          </section>
+          <SpecSection c={c} ro={ro} spec={spec} />
+          <LegalSection c={c} ro={ro} save={save} legal={legal} />
+          <DependencySection c={c} ro={ro} cards={cards} save={save} dependents={dependents} late={late} />
           <ExtForCard c={c} />
         </>
       )}
-      <section className="dsec">
-        <h3>Review</h3>
-        {c.review?.flagged ? (
-          <p className="warnline">To review{c.review.reason ? `: ${c.review.reason}` : ''}</p>
-        ) : c.review?.by ? (
-          <p className="hint">
-            Reviewed by {c.review.by}, {new Date(c.review.at || '').toLocaleDateString('en-GB')}
-          </p>
-        ) : (
-          <p className="hint">Not flagged.</p>
-        )}
-        {!ro &&
-          (c.review?.flagged ? (
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() =>
-                save({ review: { flagged: false, by: api.name, at: new Date().toISOString() } }, 'Reviewed, can stay')
-              }
-            >
-              ✓ Reviewed, can stay
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn sm ghost"
-              onClick={async () => {
-                const r = await openModal<string>(close => <ReasonForm title="Flag for review" onDone={close} />);
-                if (r) save({ review: { flagged: true, reason: r } }, r);
-              }}
-            >
-              Flag for review
-            </button>
-          ))}
-      </section>
+      <ReviewSection c={c} ro={ro} save={save} />
       {!ro && (
         <div className="dacts">
           {!moment && (
@@ -640,31 +291,469 @@ export function CardDrawer() {
           </button>
         </div>
       )}
-      <section className="dsec">
-        <h3>History</h3>
-        {log ? (
-          <ul className="hist">
-            {log.map(e => (
-              <li key={e.id}>
-                <span className="hint">
-                  {new Date(e.at).toLocaleString('en-GB')} · {e.by}
-                </span>{' '}
-                {e.action}
-                {e.changes ? `: ${e.changes.map(x => x.field).join(', ')}` : ''}
-                {e.reason ? ` — ${e.reason}` : ''}
-              </li>
-            ))}
-            {!log.length && <li className="hint">No entries.</li>}
-          </ul>
-        ) : (
-          <button type="button" className="btn sm ghost" onClick={showLog}>
-            Show history
-          </button>
-        )}
-      </section>
+      <HistorySection log={log} showLog={showLog} />
       <p className="hint">
         Last change: {new Date(c.updatedAt).toLocaleString('en-GB')} · {c.updatedBy}
       </p>
     </aside>
+  );
+}
+
+/** what the drawer sections share: the item, permissions and the save helpers */
+type Section = {
+  c: Card;
+  ro: boolean;
+  cards: Map<string, Card>;
+  strat: Strategy | undefined;
+  save: (set: Partial<Card>, reason?: string) => Promise<unknown>;
+  spec: (k: keyof Card['spec']) => (val: string | string[]) => void;
+  legal: (k: keyof Card['legal']) => (val: string | string[]) => void;
+  quarters: string[];
+  dependents: Card[];
+  late: Card[];
+  moment: boolean;
+  lanes: Lane[];
+  a: typeof api;
+  log: LogEntry[] | null;
+  setLog: (l: LogEntry[] | null) => void;
+  showLog: () => void;
+};
+
+/** Capability specification */
+function SpecSection({ c, ro, spec }: Pick<Section, 'c' | 'ro' | 'spec'>) {
+  return (
+    <section className="dsec">
+      <h3>Capability specification</h3>
+      <Field
+        id="cd-goal"
+        label="Goal"
+        area
+        value={c.spec.goal}
+        ro={ro}
+        onSave={spec('goal')}
+        ai={<AiFieldBtn c={c} path="spec.goal" label="Goal" />}
+      />
+      <Field
+        id="cd-why"
+        label="Why are we doing this?"
+        area
+        value={c.spec.why}
+        ro={ro}
+        onSave={spec('why')}
+        ai={<AiFieldBtn c={c} path="spec.why" label="Why are we doing this?" />}
+      />
+      <Field
+        id="cd-who"
+        label="Who is it for?"
+        value={c.spec.who}
+        ro={ro}
+        onSave={spec('who')}
+        ai={<AiFieldBtn c={c} path="spec.who" label="Who is it for?" />}
+      />
+      <Field
+        id="cd-scope"
+        label="Scope"
+        hint="one item per line"
+        list
+        value={c.spec.scope}
+        ro={ro}
+        onSave={spec('scope')}
+        ai={<AiFieldBtn c={c} path="spec.scope" label="Scope" />}
+      />
+      <Field
+        id="cd-ac"
+        label="Acceptance criteria"
+        hint="one per line, testable"
+        list
+        value={c.spec.ac}
+        ro={ro}
+        onSave={spec('ac')}
+        ai={<AiFieldBtn c={c} path="spec.ac" label="Acceptance criteria" />}
+      />
+      <Field
+        id="cd-succ"
+        label="Success criteria"
+        hint="one per line"
+        list
+        value={c.spec.success}
+        ro={ro}
+        onSave={spec('success')}
+        ai={<AiFieldBtn c={c} path="spec.success" label="Success criteria" />}
+      />
+      <Field
+        id="cd-out2"
+        label="Out of scope / to clarify"
+        hint="one per line"
+        list
+        value={c.spec.out}
+        ro={ro}
+        onSave={spec('out')}
+        ai={<AiFieldBtn c={c} path="spec.out" label="Out of scope / to clarify" />}
+      />
+      <Field id="cd-notes" label="Notes and links" area value={c.spec.notes} ro={ro} onSave={spec('notes')} />
+    </section>
+  );
+}
+
+/** Legal readiness */
+function LegalSection({ c, ro, save, legal }: Pick<Section, 'c' | 'ro' | 'save' | 'legal'>) {
+  return (
+    <section className="dsec">
+      <h3>Legal readiness</h3>
+      <label className="field">
+        Status
+        <select
+          value={c.legal.state}
+          disabled={ro}
+          onChange={e => save({ legal: { ...c.legal, state: e.target.value as Card['legal']['state'] } })}
+        >
+          <option value="">not rated</option>
+          <option value="red">Red — blocking issue</option>
+          <option value="yellow">Yellow — in progress, open questions</option>
+          <option value="green">Green — fine for this stage</option>
+        </select>
+      </label>
+      <Field
+        id="cd-lch"
+        label="Legislative changes needed"
+        area
+        value={c.legal.changes}
+        ro={ro}
+        onSave={legal('changes')}
+      />
+      <Field id="cd-lta" label="Remaining legal tasks" area value={c.legal.tasks} ro={ro} onSave={legal('tasks')} />
+      <div className="row">
+        <Field id="cd-low" label="Owner" value={c.legal.owner} ro={ro} onSave={legal('owner')} />
+        <Field id="cd-ldu" label="Target date" value={c.legal.due} ro={ro} onSave={legal('due')} />
+      </div>
+      <Field id="cd-lnx" label="Next step" value={c.legal.next} ro={ro} onSave={legal('next')} />
+    </section>
+  );
+}
+
+/** Prerequisites and dependents */
+function DependencySection({
+  c,
+  ro,
+  cards,
+  save,
+  dependents,
+  late,
+}: Pick<Section, 'c' | 'ro' | 'cards' | 'save' | 'dependents' | 'late'>) {
+  return (
+    <section className="dsec">
+      <h3>Dependencies</h3>
+      {late.length > 0 && (
+        <p className="warnline">
+          ⚠ A prerequisite is planned in the same or a later quarter:{' '}
+          {late.map(x => `${x.title} (${qLabel(x.q)})`).join(', ')}
+        </p>
+      )}
+      <h4>Prerequisites</h4>
+      <ul className="deps">
+        {c.prereqs
+          .map(p => cards.get(p))
+          .filter((x): x is Card => !!x)
+          .map(p => (
+            <li key={p.id}>
+              <button type="button" className="linkish" onClick={() => openCard(p.id)}>
+                {p.title}
+              </button>{' '}
+              <span className="hint">{qLabel(p.q)}</span>
+              {!ro && (
+                <button
+                  type="button"
+                  className="ib"
+                  aria-label={`Remove ${p.title}`}
+                  onClick={() =>
+                    save({ prereqs: c.prereqs.filter(x => x !== p.id) }, `Prerequisite removed: ${p.title}`)
+                  }
+                >
+                  ✕
+                </button>
+              )}
+            </li>
+          ))}
+        {!c.prereqs.length && <li className="hint">None.</li>}
+      </ul>
+      {!ro && (
+        <select
+          aria-label="Add a prerequisite"
+          value=""
+          onChange={e =>
+            e.target.value &&
+            save({ prereqs: [...c.prereqs, e.target.value] }, `Prerequisite added: ${cards.get(e.target.value)?.title}`)
+          }
+        >
+          <option value="">+ Add a prerequisite…</option>
+          {[...cards.values()]
+            .filter(x => x.id !== c.id && x.kind !== 'moment' && !c.prereqs.includes(x.id) && !x.prereqs.includes(c.id))
+            .sort((x, y) => x.title.localeCompare(y.title))
+            .map(x => (
+              <option key={x.id} value={x.id}>
+                {x.title} ({qLabel(x.q)})
+              </option>
+            ))}
+        </select>
+      )}
+      <h4>Builds on this</h4>
+      <ul className="deps">
+        {dependents.map(d => (
+          <li key={d.id}>
+            <button type="button" className="linkish" onClick={() => openCard(d.id)}>
+              {d.title}
+            </button>{' '}
+            <span className="hint">{qLabel(d.q)}</span>
+          </li>
+        ))}
+        {!dependents.length && <li className="hint">None.</li>}
+      </ul>
+    </section>
+  );
+}
+
+/** Review flag */
+function ReviewSection({ c, ro, save }: Pick<Section, 'c' | 'ro' | 'save'>) {
+  return (
+    <section className="dsec">
+      <h3>Review</h3>
+      {c.review?.flagged ? (
+        <p className="warnline">To review{c.review.reason ? `: ${c.review.reason}` : ''}</p>
+      ) : c.review?.by ? (
+        <p className="hint">
+          Reviewed by {c.review.by}, {new Date(c.review.at || '').toLocaleDateString('en-GB')}
+        </p>
+      ) : (
+        <p className="hint">Not flagged.</p>
+      )}
+      {!ro &&
+        (c.review?.flagged ? (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() =>
+              save({ review: { flagged: false, by: api.name, at: new Date().toISOString() } }, 'Reviewed, can stay')
+            }
+          >
+            ✓ Reviewed, can stay
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={async () => {
+              const r = await openModal<string>(close => <ReasonForm title="Flag for review" onDone={close} />);
+              if (r) save({ review: { flagged: true, reason: r } }, r);
+            }}
+          >
+            Flag for review
+          </button>
+        ))}
+    </section>
+  );
+}
+
+/** Change history of the item */
+function HistorySection({ log, showLog }: Pick<Section, 'log' | 'showLog'>) {
+  return (
+    <section className="dsec">
+      <h3>History</h3>
+      {log ? (
+        <ul className="hist">
+          {log.map(e => (
+            <li key={e.id}>
+              <span className="hint">
+                {new Date(e.at).toLocaleString('en-GB')} · {e.by}
+              </span>{' '}
+              {e.action}
+              {e.changes ? `: ${e.changes.map(x => x.field).join(', ')}` : ''}
+              {e.reason ? ` — ${e.reason}` : ''}
+            </li>
+          ))}
+          {!log.length && <li className="hint">No entries.</li>}
+        </ul>
+      ) : (
+        <button type="button" className="btn sm ghost" onClick={showLog}>
+          Show history
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Quarter, status and strategic goal */
+function PlanningRow({ c, ro, save, quarters, moment }: Pick<Section, 'c' | 'ro' | 'save' | 'quarters' | 'moment'>) {
+  return (
+    <div className="row">
+      <label className="field">
+        Quarter
+        <select value={c.q} disabled={ro} onChange={e => moveCard(c, e.target.value, c.lanes)}>
+          {quarters.map(q => (
+            <option key={q} value={q}>
+              {qLabel(q)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!moment && (
+        <label className="field">
+          Status
+          <select
+            value={c.status}
+            disabled={ro}
+            onChange={async e => {
+              const s = e.target.value as Card['status'];
+              if (s === 'blocked') {
+                const r = await openModal<string>(close => <ReasonForm title="Why is it blocked?" onDone={close} />);
+                if (r) save({ status: s, blockedReason: r }, r);
+              } else save({ status: s });
+            }}
+          >
+            {STATUS.map(s => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** Fields of a marketable moment */
+function MomentFields({ c, ro, save, cards, a }: Pick<Section, 'c' | 'ro' | 'save' | 'cards' | 'a'>) {
+  return (
+    <>
+      <Field
+        id="cd-out"
+        label="What do we achieve?"
+        hint="one sentence"
+        value={c.outcome || ''}
+        ro={ro}
+        onSave={val => save({ outcome: val as string })}
+      />
+      <label className="field">
+        Moves together with
+        <select
+          value={c.pair ? `${c.pair.type}:${c.pair.id}` : ''}
+          disabled={ro}
+          onChange={e => {
+            const [t, i] = e.target.value.split(':');
+            save({ pair: i ? { type: t as 'card' | 'concept', id: i } : undefined });
+          }}
+        >
+          <option value="">— nothing —</option>
+          <optgroup label="Capabilities">
+            {[...cards.values()]
+              .filter(x => x.kind !== 'moment')
+              .map(x => (
+                <option key={x.id} value={`card:${x.id}`}>
+                  {x.title}
+                </option>
+              ))}
+          </optgroup>
+          <optgroup label="Concepts">
+            {[...a.data.concepts.values()].map(x => (
+              <option key={x.id} value={`concept:${x.id}`}>
+                {x.title}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+      </label>
+    </>
+  );
+}
+
+/** Lanes, kind and delivery fields of a capability or improvement */
+function CapabilityFields({
+  c,
+  ro,
+  strat,
+  save,
+  lanes,
+  a,
+}: Pick<Section, 'c' | 'ro' | 'strat' | 'save' | 'lanes' | 'a'>) {
+  return (
+    <>
+      <fieldset className="field">
+        <legend>
+          Lanes <span className="hint">the first is the primary; one card, shown in each lane</span>
+        </legend>
+        <div className="checks">
+          {lanes.map(l => (
+            <label key={l.id}>
+              <input
+                type="checkbox"
+                disabled={ro}
+                checked={c.lanes.includes(l.id)}
+                onChange={e => save({ lanes: e.target.checked ? [...c.lanes, l.id] : c.lanes.filter(x => x !== l.id) })}
+              />{' '}
+              {l.name}
+              {c.lanes[0] === l.id ? ' (primary)' : ''}
+              {c.lanes.includes(l.id) && c.lanes[0] !== l.id && !ro ? (
+                <button
+                  type="button"
+                  className="linkish"
+                  onClick={e => {
+                    e.preventDefault();
+                    save({ lanes: [l.id, ...c.lanes.filter(x => x !== l.id)] });
+                  }}
+                >
+                  {' '}
+                  make primary
+                </button>
+              ) : null}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="row">
+        <label className="field">
+          Strategic goal
+          <select value={c.goal || ''} disabled={ro} onChange={e => save({ goal: e.target.value })}>
+            <option value="">— off strategy —</option>
+            {strat?.goals.map(g => (
+              <option key={g.id} value={g.id}>
+                {g.id} — {g.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <OffStrategy c={c} />
+        <label className="field">
+          Concept
+          <select
+            value={c.concepts[0] || ''}
+            disabled={ro}
+            onChange={e =>
+              save({
+                concepts: e.target.value ? [e.target.value, ...c.concepts.filter(x => x !== e.target.value)] : [],
+              })
+            }
+          >
+            <option value="">— none —</option>
+            {[...a.data.concepts.values()].map(k => (
+              <option key={k.id} value={k.id}>
+                {k.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {a.me.role === 'admin' && (
+        <label className="chk">
+          <input
+            type="checkbox"
+            checked={!!c.expedited}
+            onChange={e =>
+              save({ expedited: e.target.checked }, e.target.checked ? 'Marked expedited' : 'Expedited mark removed')
+            }
+          />{' '}
+          Expedited (also shown in the Expedited lane)
+        </label>
+      )}
+    </>
   );
 }
