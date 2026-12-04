@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "build:demo": "vite build -c vite.demo.config.ts && cp dist-demo/demo.html dist-demo/index.html"
   },
   "dependencies": {
     "@vantage/shared": "0.1.0",

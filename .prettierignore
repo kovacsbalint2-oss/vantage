@@ -9,3 +9,4 @@ dist-coverage
 .nyc_output
 coverage
 coverage-e2e
+dist-demo

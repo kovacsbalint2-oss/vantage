@@ -7,6 +7,7 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/dist-coverage/**',
+      '**/dist-demo/**',
       'coverage*/**',
       '.nyc_output/**',
       'node_modules/**',

@@ -2,6 +2,12 @@
 
 All notable changes to Vantage. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Browser sandbox (`npm run build:demo -w web`): the whole app on sample data, with the server running in the page; AI and Jira off.
+
 ## [0.1.0] — 2026-12-03
 
 First public release.

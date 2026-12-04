@@ -41,6 +41,12 @@ node --env-file=.env server/dist/index.js
 
 Open http://localhost:8080. An empty data directory starts with a sample workspace (a fictional EV-charging company); set `SEED=none` to start empty. Development: `npm run dev -w server` (port 8080) and `npm run dev -w web` (Vite, proxies `/api`).
 
+## Browser sandbox
+
+`npm run build:demo -w web` builds `web/dist-demo/`: the full app with the sample workspace, running entirely in the browser.
+The server's routes and store run inside the page (`web/src/demo/`), so any static host can serve it. AI and Jira are off, the visitor is an admin, and a reload starts over.
+Browser test: serve `web/dist-demo` and run `node tests/e2e/demo.mjs http://localhost:8765/demo.html`.
+
 ## Sign-in
 
 | `AUTH_MODE` | Who can do what |
