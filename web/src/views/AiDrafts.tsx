@@ -19,107 +19,120 @@ type FromText = {
 export function ConceptFromText({ next }: { next: number }) {
   if (!aiReady()) return null;
   const go = async () => {
-    const text = await openModal<string>(
-      close => (
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            close(String(new FormData(e.currentTarget).get('t') || ''));
-          }}
-        >
-          <h3>✦ New concept from a text</h3>
-          <p className="hint">
-            Paste a one-pager, workshop notes or a brief. The AI fills only what the text says; you review before
-            anything is created.
-          </p>
-          <label className="field">
-            Text
-            <textarea name="t" rows={12} required autoFocus />
-          </label>
-          <div className="acts">
-            <button type="button" className="btn ghost" onClick={() => close()}>
-              Cancel
-            </button>
-            <button className="btn ai">Draft the concept</button>
-          </div>
-        </form>
-      ),
-      true,
-    );
+    const text = await askSourceText();
     if (!text) return;
     const r = await runAi<FromText>('concept_from_text', { text });
     if (!r) return;
-    const ok = await openModal<boolean>(
-      close => (
-        <div>
-          <h3>{r.title}</h3>
-          <p>
-            <b>{r.summary?.pill}</b>
-          </p>
-          {r.summary?.problem && <p>{r.summary.problem}</p>}
-          <h4>Service elements</h4>
-          <ul>
-            {(r.elements || []).map((e, i) => (
-              <li key={i}>
-                <b>{e.name}</b> {e.desc}
-              </li>
-            ))}
-          </ul>
-          {(r.questions || []).length > 0 && (
-            <>
-              <h4>Open questions</h4>
-              <ul>
-                {r.questions.map(q => (
-                  <li key={q}>{q}</li>
-                ))}
-              </ul>
-            </>
-          )}
-          <div className="acts">
-            <button type="button" className="btn ghost" onClick={() => close(false)}>
-              Discard
-            </button>
-            <button type="button" className="btn pri" onClick={() => close(true)}>
-              Create the concept (Drafted)
-            </button>
-          </div>
-        </div>
-      ),
-      true,
-    );
-    if (!ok) {
+    if (!(await reviewDraft(r))) {
       aiFeedback('concept_from_text', text.slice(0, 300));
       return;
     }
-    const b = blankConcept(next);
-    const c = await write(() =>
-      api.create<Concept>(
-        'concepts',
-        {
-          ...b,
-          title: r.title || 'New concept',
-          summary: { ...b.summary!, ...(r.summary || {}) },
-          elements: (r.elements || []).map(e => ({ id: rid('el'), name: e.name, desc: e.desc || '', caps: [] })),
-          flow: r.flow || [],
-          kpis: r.kpis || [],
-          external: r.external || [],
-          questions: (r.questions || []).map(q => ({
-            id: rid('q'),
-            q,
-            impact: '',
-            decision: '',
-            state: 'open' as const,
-          })),
-        },
-        '✦ Concept drafted from a text',
-      ),
-    );
+    const c = await createFromDraft(r, next);
     if (c) location.hash = conceptLink(c.id);
   };
   return (
     <button type="button" className="btn sm ai" onClick={go}>
       ✦ From a text
     </button>
+  );
+}
+
+function askSourceText() {
+  return openModal<string>(
+    close => (
+      <form
+        onSubmit={e => {
+          e.preventDefault();
+          close(String(new FormData(e.currentTarget).get('t') || ''));
+        }}
+      >
+        <h3>✦ New concept from a text</h3>
+        <p className="hint">
+          Paste a one-pager, workshop notes or a brief. The AI fills only what the text says; you review before anything
+          is created.
+        </p>
+        <label className="field">
+          Text
+          <textarea name="t" rows={12} required autoFocus />
+        </label>
+        <div className="acts">
+          <button type="button" className="btn ghost" onClick={() => close()}>
+            Cancel
+          </button>
+          <button className="btn ai">Draft the concept</button>
+        </div>
+      </form>
+    ),
+    true,
+  );
+}
+
+/** shows the drafted concept; resolves true when the person wants it created */
+function reviewDraft(r: FromText) {
+  return openModal<boolean>(
+    close => (
+      <div>
+        <h3>{r.title}</h3>
+        <p>
+          <b>{r.summary?.pill}</b>
+        </p>
+        {r.summary?.problem && <p>{r.summary.problem}</p>}
+        <h4>Service elements</h4>
+        <ul>
+          {(r.elements || []).map((e, i) => (
+            <li key={i}>
+              <b>{e.name}</b> {e.desc}
+            </li>
+          ))}
+        </ul>
+        {(r.questions || []).length > 0 && (
+          <>
+            <h4>Open questions</h4>
+            <ul>
+              {r.questions.map(q => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="acts">
+          <button type="button" className="btn ghost" onClick={() => close(false)}>
+            Discard
+          </button>
+          <button type="button" className="btn pri" onClick={() => close(true)}>
+            Create the concept (Drafted)
+          </button>
+        </div>
+      </div>
+    ),
+    true,
+  );
+}
+
+/** creates the concept as Drafted, with ids for its elements and questions */
+function createFromDraft(r: FromText, next: number) {
+  const b = blankConcept(next);
+  return write(() =>
+    api.create<Concept>(
+      'concepts',
+      {
+        ...b,
+        title: r.title || 'New concept',
+        summary: { ...b.summary!, ...(r.summary || {}) },
+        elements: (r.elements || []).map(e => ({ id: rid('el'), name: e.name, desc: e.desc || '', caps: [] })),
+        flow: r.flow || [],
+        kpis: r.kpis || [],
+        external: r.external || [],
+        questions: (r.questions || []).map(q => ({
+          id: rid('q'),
+          q,
+          impact: '',
+          decision: '',
+          state: 'open' as const,
+        })),
+      },
+      '✦ Concept drafted from a text',
+    ),
   );
 }
 

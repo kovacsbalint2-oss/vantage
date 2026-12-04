@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { useMemo, useState, type DragEvent } from 'react';
 import {
   STATUS,
   impactOf,
@@ -45,7 +45,8 @@ const newCardData = (kind: Card['kind'], q: Quarter, lanes: string[]): Partial<C
   legal: { state: '', changes: '', tasks: '', owner: '', due: '', next: '' },
 });
 
-export function Roadmap() {
+/** state and actions of Roadmap */
+function useRoadmapState() {
   const a = useApi();
   const cards = a.data.cards;
   const [q, setQ] = useState('');
@@ -55,14 +56,7 @@ export function Roadmap() {
   const [rv, setRv] = useState<RV>('delivery');
   const lanes = [...a.data.lanes.values()].sort((x, y) => x.order - y.order);
   const now = qNow();
-  const quarters = useMemo(() => {
-    const qs = [...cards.values()].map(c => c.q).filter(isQ);
-    const max = qs.reduce((m, x) => (qIdx(x) > qIdx(m) ? x : m), qAdd(now, 3));
-    let end = qAdd(max, 0);
-    const minQ = qs.reduce((m, x) => (qIdx(x) < qIdx(m) ? x : m), now);
-    end = qAdd(end, (qIdx(end) - qIdx(minQ) + 1) % 2 ? 1 : 0);
-    return qRange(minQ, qAdd(end, extra * 2));
-  }, [cards, extra, now]);
+  const quarters = useMemo(() => quarterSpan(cards, extra, now), [cards, extra, now]);
   const match = (c: Card) =>
     (!q ||
       [c.title, c.spec.goal, ...c.concepts.map(k => a.data.concepts.get(k)?.title || '')]
@@ -83,34 +77,86 @@ export function Roadmap() {
   };
   const lastHalfEmpty = extra > 0 && !caps.concat(all).some(c => quarters.slice(-2).includes(c.q));
 
-  const drop = async (e: DragEvent, lane: string | null, toQ: Quarter) => {
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).classList.remove('over');
-    const id = e.dataTransfer.getData('text/vantage-card'),
-      from = e.dataTransfer.getData('text/vantage-lane');
-    const c = cards.get(id);
-    if (!c) return;
-    const lanesNext =
-      lane && from && lane !== from && c.kind !== 'moment'
-        ? [...new Set(c.lanes.map(l => (l === from ? lane : l)))]
-        : c.lanes;
-    if (toQ === c.q) {
-      if (lanesNext !== c.lanes)
-        await write(f =>
-          api.patch<Card>('cards', id, { lanes: lanesNext }, `Moved to ${a.data.lanes.get(lane!)?.name}`, f),
-        );
-      return;
-    }
-    await moveCard(c, toQ, lanesNext, [quarters[0], quarters[quarters.length - 1]]);
+  const expedited = caps.filter(c => c.expedited && match(c));
+  return {
+    a,
+    q,
+    setQ,
+    st,
+    setSt,
+    extra,
+    momOpen,
+    setMomOpen,
+    rv,
+    setRv,
+    lanes,
+    now,
+    quarters,
+    match,
+    all,
+    caps,
+    counts,
+    setH,
+    lastHalfEmpty,
+    expedited,
   };
-  const add = async (kind: Card['kind'], qq: Quarter, lane: string | null) => {
-    const r = await write(() => api.create<Card>('cards', newCardData(kind, qq, lane ? [lane] : [])));
-    if (r) openCard(r.id, true);
-  };
+}
+type RoadmapState = ReturnType<typeof useRoadmapState>;
 
-  const Cell = ({ lane, qq, list, kind }: { lane: string | null; qq: Quarter; list: Card[]; kind: Card['kind'] }) => (
+/** the quarters shown: from the earliest planned one to the latest (at least a year ahead), in whole half-years, plus extra half-years */
+function quarterSpan(cards: Map<string, Card>, extra: number, now: Quarter) {
+  const qs = [...cards.values()].map(c => c.q).filter(isQ);
+  const max = qs.reduce((m, x) => (qIdx(x) > qIdx(m) ? x : m), qAdd(now, 3));
+  const minQ = qs.reduce((m, x) => (qIdx(x) < qIdx(m) ? x : m), now);
+  const end = qAdd(max, (qIdx(max) - qIdx(minQ) + 1) % 2 ? 1 : 0);
+  return qRange(minQ, qAdd(end, extra * 2));
+}
+
+/** a card dropped on a cell: another lane in the same quarter, or a move to another quarter with reason and impact */
+async function dropOnCell(e: DragEvent, lane: string | null, toQ: Quarter, quarters: Quarter[]) {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement).classList.remove('over');
+  const id = e.dataTransfer.getData('text/vantage-card'),
+    from = e.dataTransfer.getData('text/vantage-lane');
+  const c = api.data.cards.get(id);
+  if (!c) return;
+  const lanesNext =
+    lane && from && lane !== from && c.kind !== 'moment'
+      ? [...new Set(c.lanes.map(l => (l === from ? lane : l)))]
+      : c.lanes;
+  if (toQ === c.q) {
+    if (lanesNext !== c.lanes)
+      await write(f =>
+        api.patch<Card>('cards', id, { lanes: lanesNext }, `Moved to ${api.data.lanes.get(lane!)?.name}`, f),
+      );
+    return;
+  }
+  await moveCard(c, toQ, lanesNext, [quarters[0], quarters[quarters.length - 1]]);
+}
+
+async function addCard(kind: Card['kind'], qq: Quarter, lane: string | null) {
+  const r = await write(() => api.create<Card>('cards', newCardData(kind, qq, lane ? [lane] : [])));
+  if (r) openCard(r.id, true);
+}
+
+/** one cell of the grid: a lane in a quarter, a drop target with an add button */
+function Cell({
+  lane,
+  qq,
+  list,
+  kind,
+  quarters,
+}: {
+  lane: string | null;
+  qq: Quarter;
+  list: Card[];
+  kind: Card['kind'];
+  quarters: Quarter[];
+}) {
+  const a = useApi();
+  return (
     <div
-      className={`cell${qq === now ? ' now' : ''}`}
+      className={`cell${qq === qNow() ? ' now' : ''}`}
       onDragOver={e => {
         if (a.canWrite) {
           e.preventDefault();
@@ -118,7 +164,7 @@ export function Roadmap() {
         }
       }}
       onDragLeave={e => e.currentTarget.classList.remove('over')}
-      onDrop={e => drop(e, lane, qq)}
+      onDrop={e => dropOnCell(e, lane, qq, quarters)}
     >
       {list.map(c => (
         <CardTile key={c.id} c={c} lane={lane} />
@@ -128,149 +174,25 @@ export function Roadmap() {
           type="button"
           className="add"
           aria-label={`Add ${kind === 'moment' ? 'a marketable moment' : 'a capability'} in ${qLabel(qq)}`}
-          onClick={() => add(kind, qq, lane)}
+          onClick={() => addCard(kind, qq, lane)}
         >
           +
         </button>
       )}
     </div>
   );
-  const expedited = caps.filter(c => c.expedited && match(c));
+}
+
+export function Roadmap() {
+  const s = useRoadmapState();
+  const { a, rv } = s;
   return (
     <section className="view roadmap" aria-labelledby="rm-h">
-      <header className="vhead">
-        <h1 id="rm-h">Roadmap</h1>
-        <Tabs<RV>
-          tabs={[
-            ['delivery', 'Delivery'],
-            ['strategic', 'Strategic'],
-            ['discovery', 'Discovery'],
-            ['timeline', 'Service timeline'],
-          ]}
-          cur={rv}
-          onPick={setRv}
-          label="Roadmap views"
-        />
-        <div className="stats" role="group" aria-label="Filter by status">
-          <button type="button" className={!st ? 'on' : ''} onClick={() => setSt('')}>
-            <b>{caps.length}</b> items
-          </button>
-          <button
-            type="button"
-            className={st === 'moment' ? 'on' : ''}
-            onClick={() => setSt(st === 'moment' ? '' : 'moment')}
-          >
-            <b>{all.length - caps.length}</b> marketable moments
-          </button>
-          {counts.map(s => (
-            <button
-              type="button"
-              key={s.id}
-              className={st === s.id ? 'on' : ''}
-              onClick={() => setSt(st === s.id ? '' : s.id)}
-            >
-              <b>{s.n}</b> {s.label}
-            </button>
-          ))}
-        </div>
-        <div className="tools">
-          <input
-            type="search"
-            className="search"
-            placeholder="Filter cards"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-            aria-label="Filter cards"
-          />
-          <button type="button" className="btn sm ghost" onClick={() => setH(extra + 1)}>
-            + Half-year
-          </button>
-          {lastHalfEmpty && (
-            <button type="button" className="btn sm ghost" onClick={() => setH(extra - 1)}>
-              − Empty half-year
-            </button>
-          )}
-        </div>
-      </header>
+      <RoadmapHeader s={s} />
       {rv === 'strategic' && <StrategicView />}
       {rv === 'discovery' && <DiscoveryView />}
       {rv === 'timeline' && <TimelineView />}
-      {rv === 'delivery' && (
-        <div className="gridwrap" tabIndex={0} aria-label="Roadmap grid: lanes by quarter">
-          <div className="grid" style={{ gridTemplateColumns: `180px repeat(${quarters.length}, minmax(180px, 1fr))` }}>
-            <div className="corner">Lane / quarter</div>
-            {quarters.map(qq => (
-              <div key={qq} className={`qh${qq === now ? ' now' : ''}`}>
-                {qLabel(qq)}
-                {qq === now && <span> now</span>}
-              </div>
-            ))}
-            <div className="lh mom">
-              <button type="button" className="linkish" aria-expanded={momOpen} onClick={() => setMomOpen(!momOpen)}>
-                {momOpen ? '▾' : '▸'} Marketable moments
-              </button>
-              <span>what customers experience</span>
-            </div>
-            {quarters.map(qq =>
-              momOpen ? (
-                <Cell
-                  key={qq}
-                  lane={null}
-                  qq={qq}
-                  kind="moment"
-                  list={all.filter(c => c.kind === 'moment' && c.q === qq && match(c))}
-                />
-              ) : (
-                <div key={qq} className="cell slim">
-                  {all.filter(c => c.kind === 'moment' && c.q === qq).length || ''}
-                </div>
-              ),
-            )}
-            {expedited.length > 0 && (
-              <>
-                <div className="lh exp">
-                  <b>Expedited</b>
-                  <span>also kept in their own lane</span>
-                </div>
-                {quarters.map(qq => (
-                  <div key={qq} className="cell">
-                    {expedited
-                      .filter(c => c.q === qq)
-                      .map(c => (
-                        <CardTile key={c.id} c={c} lane={null} />
-                      ))}
-                  </div>
-                ))}
-              </>
-            )}
-            {lanes.map(l => (
-              <Lane
-                key={l.id}
-                l={l}
-                quarters={quarters}
-                Cell={Cell}
-                list={caps.filter(c => c.lanes.includes(l.id) && match(c))}
-              />
-            ))}
-            {caps.some(c => !c.lanes.length) && (
-              <>
-                <div className="lh">
-                  <b>No lane</b>
-                </div>
-                {quarters.map(qq => (
-                  <Cell
-                    key={qq}
-                    lane={null}
-                    qq={qq}
-                    kind="capability"
-                    list={caps.filter(c => !c.lanes.length && c.q === qq && match(c))}
-                  />
-                ))}
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <DeliveryGrid s={s} />
       {a.offline && (
         <p className="offline" role="status">
           Connection lost — changes by others are not coming in. Retrying…
@@ -282,12 +204,10 @@ export function Roadmap() {
 function Lane({
   l,
   quarters,
-  Cell,
   list,
 }: {
   l: { id: string; name: string; hint: string };
   quarters: Quarter[];
-  Cell: (p: { lane: string | null; qq: Quarter; list: Card[]; kind: Card['kind'] }) => ReactElement;
   list: Card[];
 }) {
   return (
@@ -299,6 +219,7 @@ function Lane({
       {quarters.map(qq => (
         <Cell
           key={qq}
+          quarters={quarters}
           lane={l.id}
           qq={qq}
           kind="capability"
@@ -311,13 +232,6 @@ function Lane({
 const stLabel = (s: CardStatus) => STATUS.find(x => x.id === s)?.label || s;
 function CardTile({ c, lane }: { c: Card; lane: string | null }) {
   const a = useApi();
-  const late = c.kind !== 'moment' ? lateDeps(a.data.cards, c) : [];
-  const goal = c.goal && a.data.strategy.get('main')?.goals.find(g => g.id === c.goal);
-  const pair = c.pair
-    ? c.pair.type === 'card'
-      ? a.data.cards.get(c.pair.id)?.title
-      : a.data.concepts.get(c.pair.id)?.title
-    : '';
   return (
     <article
       className={`card k-${c.kind} s-${c.status}`}
@@ -336,45 +250,61 @@ function CardTile({ c, lane }: { c: Card; lane: string | null }) {
         )}
         {c.title}
       </button>
-      <div className="cmeta">
-        {c.kind !== 'moment' && <StatusChip c={c} />}
-        <ExtBadge c={c} />
-        {goal && (
-          <span className="gchip" title={goal.title}>
-            {goal.id}
-          </span>
-        )}
-        {c.concepts.slice(0, 1).map(k => (
-          <span key={k} className="tag">
-            {a.data.concepts.get(k)?.title}
-          </span>
-        ))}
-        {c.lanes.length > 1 && (
-          <span className="tag" title={c.lanes.map(id => a.data.lanes.get(id)?.name).join(', ')}>
-            {c.lanes.length} lanes
-          </span>
-        )}
-        {c.prereqs.length > 0 && (
-          <span className="tag" title="Prerequisites">
-            ⛓ {c.prereqs.length}
-          </span>
-        )}
-        {pair && <span className="tag">with {pair}</span>}
-        {late.length > 0 && (
-          <span className="warn" title={`Planned no earlier than: ${late.map(x => x.title).join(', ')}`}>
-            ⚠ prerequisite later
-          </span>
-        )}
-        {c.review?.flagged && <span className="warn">to review</span>}
-        {c.status === 'blocked' && c.blockedReason && (
-          <span className="warn" title={c.blockedReason}>
-            blocked
-          </span>
-        )}
-      </div>
+      <CardMeta c={c} />
     </article>
   );
 }
+/** the small facts under a card title: status, goal, concept, lanes, prerequisites, warnings */
+function CardMeta({ c }: { c: Card }) {
+  const a = useApi();
+  const late = c.kind !== 'moment' ? lateDeps(a.data.cards, c) : [];
+  const goal = c.goal && a.data.strategy.get('main')?.goals.find(g => g.id === c.goal);
+  const pair = pairTitle(c);
+  return (
+    <div className="cmeta">
+      {c.kind !== 'moment' && <StatusChip c={c} />}
+      <ExtBadge c={c} />
+      {goal && (
+        <span className="gchip" title={goal.title}>
+          {goal.id}
+        </span>
+      )}
+      {c.concepts.slice(0, 1).map(k => (
+        <span key={k} className="tag">
+          {a.data.concepts.get(k)?.title}
+        </span>
+      ))}
+      {c.lanes.length > 1 && (
+        <span className="tag" title={c.lanes.map(id => a.data.lanes.get(id)?.name).join(', ')}>
+          {c.lanes.length} lanes
+        </span>
+      )}
+      {c.prereqs.length > 0 && (
+        <span className="tag" title="Prerequisites">
+          ⛓ {c.prereqs.length}
+        </span>
+      )}
+      {pair && <span className="tag">with {pair}</span>}
+      {late.length > 0 && (
+        <span className="warn" title={`Planned no earlier than: ${late.map(x => x.title).join(', ')}`}>
+          ⚠ prerequisite later
+        </span>
+      )}
+      {c.review?.flagged && <span className="warn">to review</span>}
+      {c.status === 'blocked' && c.blockedReason && (
+        <span className="warn" title={c.blockedReason}>
+          blocked
+        </span>
+      )}
+    </div>
+  );
+}
+const pairTitle = (c: Card) =>
+  !c.pair
+    ? ''
+    : c.pair.type === 'card'
+      ? api.data.cards.get(c.pair.id)?.title
+      : api.data.concepts.get(c.pair.id)?.title;
 function StatusChip({ c }: { c: Card }) {
   const a = useApi();
   const [open, setOpen] = useState(false);
@@ -535,5 +465,147 @@ function MoveForm({
         <button className="btn pri">Move</button>
       </div>
     </form>
+  );
+}
+
+/** view switch, filters and actions above the roadmap */
+function RoadmapHeader({ s }: { s: RoadmapState }) {
+  const { q, setQ, st, setSt, extra, rv, setRv, all, caps, counts, setH, lastHalfEmpty } = s;
+  return (
+    <header className="vhead">
+      <h1 id="rm-h">Roadmap</h1>
+      <Tabs<RV>
+        tabs={[
+          ['delivery', 'Delivery'],
+          ['strategic', 'Strategic'],
+          ['discovery', 'Discovery'],
+          ['timeline', 'Service timeline'],
+        ]}
+        cur={rv}
+        onPick={setRv}
+        label="Roadmap views"
+      />
+      <div className="stats" role="group" aria-label="Filter by status">
+        <button type="button" className={!st ? 'on' : ''} onClick={() => setSt('')}>
+          <b>{caps.length}</b> items
+        </button>
+        <button
+          type="button"
+          className={st === 'moment' ? 'on' : ''}
+          onClick={() => setSt(st === 'moment' ? '' : 'moment')}
+        >
+          <b>{all.length - caps.length}</b> marketable moments
+        </button>
+        {counts.map(s => (
+          <button
+            type="button"
+            key={s.id}
+            className={st === s.id ? 'on' : ''}
+            onClick={() => setSt(st === s.id ? '' : s.id)}
+          >
+            <b>{s.n}</b> {s.label}
+          </button>
+        ))}
+      </div>
+      <div className="tools">
+        <input
+          type="search"
+          className="search"
+          placeholder="Filter cards"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          aria-label="Filter cards"
+        />
+        <button type="button" className="btn sm ghost" onClick={() => setH(extra + 1)}>
+          + Half-year
+        </button>
+        {lastHalfEmpty && (
+          <button type="button" className="btn sm ghost" onClick={() => setH(extra - 1)}>
+            − Empty half-year
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/** the delivery grid: lanes by quarter, with drag and drop */
+function DeliveryGrid({ s }: { s: RoadmapState }) {
+  const { momOpen, setMomOpen, rv, lanes, now, quarters, match, all, caps, expedited } = s;
+  return (
+    <>
+      {rv === 'delivery' && (
+        <div className="gridwrap" tabIndex={0} aria-label="Roadmap grid: lanes by quarter">
+          <div className="grid" style={{ gridTemplateColumns: `180px repeat(${quarters.length}, minmax(180px, 1fr))` }}>
+            <div className="corner">Lane / quarter</div>
+            {quarters.map(qq => (
+              <div key={qq} className={`qh${qq === now ? ' now' : ''}`}>
+                {qLabel(qq)}
+                {qq === now && <span> now</span>}
+              </div>
+            ))}
+            <div className="lh mom">
+              <button type="button" className="linkish" aria-expanded={momOpen} onClick={() => setMomOpen(!momOpen)}>
+                {momOpen ? '▾' : '▸'} Marketable moments
+              </button>
+              <span>what customers experience</span>
+            </div>
+            {quarters.map(qq =>
+              momOpen ? (
+                <Cell
+                  key={qq}
+                  quarters={quarters}
+                  lane={null}
+                  qq={qq}
+                  kind="moment"
+                  list={all.filter(c => c.kind === 'moment' && c.q === qq && match(c))}
+                />
+              ) : (
+                <div key={qq} className="cell slim">
+                  {all.filter(c => c.kind === 'moment' && c.q === qq).length || ''}
+                </div>
+              ),
+            )}
+            {expedited.length > 0 && (
+              <>
+                <div className="lh exp">
+                  <b>Expedited</b>
+                  <span>also kept in their own lane</span>
+                </div>
+                {quarters.map(qq => (
+                  <div key={qq} className="cell">
+                    {expedited
+                      .filter(c => c.q === qq)
+                      .map(c => (
+                        <CardTile key={c.id} c={c} lane={null} />
+                      ))}
+                  </div>
+                ))}
+              </>
+            )}
+            {lanes.map(l => (
+              <Lane key={l.id} l={l} quarters={quarters} list={caps.filter(c => c.lanes.includes(l.id) && match(c))} />
+            ))}
+            {caps.some(c => !c.lanes.length) && (
+              <>
+                <div className="lh">
+                  <b>No lane</b>
+                </div>
+                {quarters.map(qq => (
+                  <Cell
+                    key={qq}
+                    quarters={quarters}
+                    lane={null}
+                    qq={qq}
+                    kind="capability"
+                    list={caps.filter(c => !c.lanes.length && c.q === qq && match(c))}
+                  />
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

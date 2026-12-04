@@ -21,7 +21,8 @@ import { openModal, toast, write } from '../ui';
 const EXPO: Record<string, string> = { high: 'High', mid: 'Medium', low: 'Low', '': 'Not classified' };
 const Badge = ({ e }: { e: Exposure }) => <span className={`xb x-${e || 'none'}`}>{EXPO[e]}</span>;
 /* ---------- external dependencies ---------- */
-export function ExtList() {
+/** state and actions of ExtList */
+function useExtListState() {
   const a = useApi();
   const [f, setF] = useState<{ exp: string; conf: boolean }>({ exp: 'all', conf: false });
   const cs = allCards();
@@ -40,95 +41,20 @@ export function ExtList() {
       {l} <b>{n}</b>
     </button>
   );
+  return { a, f, setF, cs, all, rows, chip };
+}
+type ExtListState = ReturnType<typeof useExtListState>;
+
+export function ExtList() {
+  const s = useExtListState();
   return (
     <>
-      <div className="xbar">
-        {chip('all', 'All', all.length)}
-        {chip('high', 'High', all.filter(x => x.exposure === 'high').length)}
-        {chip('mid', 'Medium', all.filter(x => x.exposure === 'mid').length)}
-        {chip('low', 'Low', all.filter(x => x.exposure === 'low').length)}
-        {chip('none', 'Not classified', all.filter(x => !x.exposure).length)}
-        <button
-          type="button"
-          className={`chipbtn${f.conf ? ' on' : ''}`}
-          aria-pressed={f.conf}
-          onClick={() => setF({ ...f, conf: !f.conf })}
-        >
-          ⚠ Timing conflict <b>{all.filter(x => extConflict(x, cs)).length}</b>
-        </button>
-        <span className="sp" />
-        <button type="button" className="btn sm" onClick={() => extCsv(all)}>
-          Export CSV
-        </button>
-        {a.canWrite && (
-          <button type="button" className="btn sm pri" onClick={() => openExt()}>
-            + External dependency
-          </button>
-        )}
-      </div>
+      <ExtFilters s={s} />
       <p className="hint">
         Exposure is set by a person, with a reason: criticality, timing, replaceability and consequence — not the number
         of links. A timing conflict means the dependency is expected after the earliest affected item starts.
       </p>
-      {rows.length ? (
-        <div className="tw">
-          <table className="xtab">
-            <thead>
-              <tr>
-                <th>Organisation</th>
-                <th>Dependency</th>
-                <th>Type</th>
-                <th>Expected</th>
-                <th>Exposure</th>
-                <th>Affected</th>
-                <th>Timing</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(x => {
-                const k = extConflict(x, cs);
-                return (
-                  <tr
-                    key={x.id}
-                    tabIndex={0}
-                    onClick={() => openExt(x.id)}
-                    onKeyDown={e => e.key === 'Enter' && openExt(x.id)}
-                  >
-                    <td>{x.org || <span className="missing">missing</span>}</td>
-                    <td>
-                      <b>{x.name}</b>
-                      {x.desc && <div className="hint">{x.desc.slice(0, 120)}</div>}
-                    </td>
-                    <td>{x.type}</td>
-                    <td>{x.due ? isQ(x.due) ? qLabel(x.due) : x.due : <span className="missing">missing</span>}</td>
-                    <td>
-                      <Badge e={x.exposure} />
-                      {x.exposure && x.exposureWhy && <div className="hint">{x.exposureWhy}</div>}
-                      {!x.exposure && x.aiExposure?.level && (
-                        <div className="hint">✦ proposal: {EXPO[x.aiExposure.level]}</div>
-                      )}
-                    </td>
-                    <td>{extItems(x, cs).length || '—'}</td>
-                    <td>
-                      {k ? (
-                        <span className="xconf">
-                          ⚠ expected {k.due}, “{k.card.title}” starts {k.start}
-                        </span>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="empty">
-          No external dependency{f.exp !== 'all' || f.conf ? ' matches the filter' : ' recorded yet'}.
-        </p>
-      )}
+      <ExtTable s={s} />
     </>
   );
 }
@@ -234,7 +160,8 @@ function Pick({
     </fieldset>
   );
 }
-function ExtForm({ x, pre, close }: { x?: ExtDep; pre: Partial<ExtDep>; close: () => void }) {
+/** state and actions of ExtForm */
+function useExtFormState({ x, pre, close }: { x?: ExtDep; pre: Partial<ExtDep>; close: () => void }) {
   const a = useApi();
   const live = x ? a.data.extdeps.get(x.id) || x : undefined;
   const [v, setV] = useState<Partial<ExtDep>>(() => ({ ...blankExt(), ...(x || {}), ...pre }));
@@ -276,6 +203,13 @@ function ExtForm({ x, pre, close }: { x?: ExtDep; pre: Partial<ExtDep>; close: (
     if (r) toast(`✦ Proposal: ${EXPO[r.level]}. Use it or set your own.`);
   };
   const goals = a.data.strategy.get('main')?.goals || [];
+  return { x, a, live, v, ro, set, k, save, del, propose, goals };
+}
+type ExtFormState = ReturnType<typeof useExtFormState>;
+
+function ExtForm({ x, pre, close }: { x?: ExtDep; pre: Partial<ExtDep>; close: () => void }) {
+  const s = useExtFormState({ x, pre, close });
+  const { ro, k, save, del } = s;
   return (
     <div className="extf">
       <h3>{x ? x.name : 'New external dependency'}</h3>
@@ -284,116 +218,9 @@ function ExtForm({ x, pre, close }: { x?: ExtDep; pre: Partial<ExtDep>; close: (
           ⚠ Timing conflict: expected {k.due}, “{k.card.title}” starts {k.start}.
         </p>
       )}
-      <div className="grid2">
-        <label className="field">
-          Dependency
-          <input value={v.name} readOnly={ro} onChange={e => set({ name: e.target.value })} />
-        </label>
-        <label className="field">
-          Organisation
-          <input value={v.org} readOnly={ro} onChange={e => set({ org: e.target.value })} />
-        </label>
-        <label className="field">
-          Type
-          <select value={v.type} disabled={ro} onChange={e => set({ type: e.target.value })}>
-            {EXT_TYPES.map(t => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Expected delivery <span className="hint">quarter like {qNow()}, or YYYY-MM</span>
-          <input value={v.due} readOnly={ro} onChange={e => set({ due: e.target.value })} />
-        </label>
-        <label className="field">
-          Status
-          <input value={v.status} readOnly={ro} onChange={e => set({ status: e.target.value })} />
-        </label>
-        <label className="field">
-          Contact
-          <input value={v.contact} readOnly={ro} onChange={e => set({ contact: e.target.value })} />
-        </label>
-      </div>
-      <label className="field">
-        What we need from them
-        <textarea rows={2} value={v.desc} readOnly={ro} onChange={e => set({ desc: e.target.value })} />
-      </label>
-      <label className="field">
-        Source / evidence
-        <textarea rows={2} value={v.evidence} readOnly={ro} onChange={e => set({ evidence: e.target.value })} />
-      </label>
-      <fieldset className="expo">
-        <legend>Exposure</legend>
-        <div className="vrow">
-          {(['high', 'mid', 'low', ''] as Exposure[]).map(e => (
-            <label key={e || 'none'} className="chk">
-              <input
-                type="radio"
-                name="expo"
-                disabled={ro}
-                checked={(v.exposure || '') === e}
-                onChange={() => set({ exposure: e })}
-              />{' '}
-              {EXPO[e]}
-            </label>
-          ))}
-        </div>
-        <label className="field">
-          Reason <span className="hint">required when exposure is set</span>
-          <textarea rows={2} value={v.exposureWhy} readOnly={ro} onChange={e => set({ exposureWhy: e.target.value })} />
-        </label>
-        {live?.aiExposure?.level && (
-          <p className="hint">
-            ✦ AI proposal: <b>{EXPO[live.aiExposure.level]}</b> — {live.aiExposure.why}{' '}
-            {!ro && (
-              <button
-                type="button"
-                className="linkish"
-                onClick={() => set({ exposure: live.aiExposure!.level, exposureWhy: live.aiExposure!.why })}
-              >
-                Use the proposal
-              </button>
-            )}
-          </p>
-        )}
-        {x && aiReady() && (
-          <button type="button" className="btn sm ai" onClick={propose}>
-            ✦ Propose exposure
-          </button>
-        )}
-      </fieldset>
-      <Pick
-        label="Roadmap items"
-        ro={ro}
-        opts={allCards()
-          .filter(c => c.kind !== 'moment')
-          .map(c => [c.id, `${c.title} (${qLabel(c.q)})`])}
-        val={v.cards || []}
-        set={cards => set({ cards })}
-      />
-      <Pick
-        label="Concepts"
-        ro={ro}
-        opts={[...a.data.concepts.values()].map(c => [c.id, c.title])}
-        val={v.concepts || []}
-        set={concepts => set({ concepts })}
-      />
-      <div className="grid2">
-        <Pick
-          label="Goals"
-          ro={ro}
-          opts={goals.map((g: Goal) => [g.id, `${g.id} ${g.title}`])}
-          val={v.goals || []}
-          set={goals => set({ goals })}
-        />
-        <Pick
-          label="Decisions"
-          ro={ro}
-          opts={[...a.data.decisions.values()].map(d => [d.id, d.title])}
-          val={v.decisions || []}
-          set={decisions => set({ decisions })}
-        />
-      </div>
+      <ExtFields s={s} />
+      <ExposureField s={s} />
+      <ExtLinks s={s} />
       <div className="acts">
         {x && !ro && (
           <button type="button" className="btn ghost" onClick={del}>
@@ -460,4 +287,238 @@ export function ExtBadge({ c }: { c: Card }) {
       ⚑ external
     </span>
   ) : null;
+}
+
+/** name, organisation, type, dates and description */
+function ExtFields({ s }: { s: ExtFormState }) {
+  const { v, ro, set } = s;
+  return (
+    <>
+      <div className="grid2">
+        <label className="field">
+          Dependency
+          <input value={v.name} readOnly={ro} onChange={e => set({ name: e.target.value })} />
+        </label>
+        <label className="field">
+          Organisation
+          <input value={v.org} readOnly={ro} onChange={e => set({ org: e.target.value })} />
+        </label>
+        <label className="field">
+          Type
+          <select value={v.type} disabled={ro} onChange={e => set({ type: e.target.value })}>
+            {EXT_TYPES.map(t => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Expected delivery <span className="hint">quarter like {qNow()}, or YYYY-MM</span>
+          <input value={v.due} readOnly={ro} onChange={e => set({ due: e.target.value })} />
+        </label>
+        <label className="field">
+          Status
+          <input value={v.status} readOnly={ro} onChange={e => set({ status: e.target.value })} />
+        </label>
+        <label className="field">
+          Contact
+          <input value={v.contact} readOnly={ro} onChange={e => set({ contact: e.target.value })} />
+        </label>
+      </div>
+      <label className="field">
+        What we need from them
+        <textarea rows={2} value={v.desc} readOnly={ro} onChange={e => set({ desc: e.target.value })} />
+      </label>
+      <label className="field">
+        Source / evidence
+        <textarea rows={2} value={v.evidence} readOnly={ro} onChange={e => set({ evidence: e.target.value })} />
+      </label>
+    </>
+  );
+}
+
+/** exposure with a required reason and the AI proposal */
+function ExposureField({ s }: { s: ExtFormState }) {
+  const { x, live, v, ro, set, propose } = s;
+  return (
+    <fieldset className="expo">
+      <legend>Exposure</legend>
+      <div className="vrow">
+        {(['high', 'mid', 'low', ''] as Exposure[]).map(e => (
+          <label key={e || 'none'} className="chk">
+            <input
+              type="radio"
+              name="expo"
+              disabled={ro}
+              checked={(v.exposure || '') === e}
+              onChange={() => set({ exposure: e })}
+            />{' '}
+            {EXPO[e]}
+          </label>
+        ))}
+      </div>
+      <label className="field">
+        Reason <span className="hint">required when exposure is set</span>
+        <textarea rows={2} value={v.exposureWhy} readOnly={ro} onChange={e => set({ exposureWhy: e.target.value })} />
+      </label>
+      {live?.aiExposure?.level && (
+        <p className="hint">
+          ✦ AI proposal: <b>{EXPO[live.aiExposure.level]}</b> — {live.aiExposure.why}{' '}
+          {!ro && (
+            <button
+              type="button"
+              className="linkish"
+              onClick={() => set({ exposure: live.aiExposure!.level, exposureWhy: live.aiExposure!.why })}
+            >
+              Use the proposal
+            </button>
+          )}
+        </p>
+      )}
+      {x && aiReady() && (
+        <button type="button" className="btn sm ai" onClick={propose}>
+          ✦ Propose exposure
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
+/** links to items, concepts, goals and decisions */
+function ExtLinks({ s }: { s: ExtFormState }) {
+  const { a, v, ro, set, goals } = s;
+  return (
+    <>
+      <Pick
+        label="Roadmap items"
+        ro={ro}
+        opts={allCards()
+          .filter(c => c.kind !== 'moment')
+          .map(c => [c.id, `${c.title} (${qLabel(c.q)})`])}
+        val={v.cards || []}
+        set={cards => set({ cards })}
+      />
+      <Pick
+        label="Concepts"
+        ro={ro}
+        opts={[...a.data.concepts.values()].map(c => [c.id, c.title])}
+        val={v.concepts || []}
+        set={concepts => set({ concepts })}
+      />
+      <div className="grid2">
+        <Pick
+          label="Goals"
+          ro={ro}
+          opts={goals.map((g: Goal) => [g.id, `${g.id} ${g.title}`])}
+          val={v.goals || []}
+          set={goals => set({ goals })}
+        />
+        <Pick
+          label="Decisions"
+          ro={ro}
+          opts={[...a.data.decisions.values()].map(d => [d.id, d.title])}
+          val={v.decisions || []}
+          set={decisions => set({ decisions })}
+        />
+      </div>
+    </>
+  );
+}
+
+/** exposure and timing filters, export and add */
+function ExtFilters({ s }: { s: ExtListState }) {
+  const { a, f, setF, cs, all, chip } = s;
+  return (
+    <div className="xbar">
+      {chip('all', 'All', all.length)}
+      {chip('high', 'High', all.filter(x => x.exposure === 'high').length)}
+      {chip('mid', 'Medium', all.filter(x => x.exposure === 'mid').length)}
+      {chip('low', 'Low', all.filter(x => x.exposure === 'low').length)}
+      {chip('none', 'Not classified', all.filter(x => !x.exposure).length)}
+      <button
+        type="button"
+        className={`chipbtn${f.conf ? ' on' : ''}`}
+        aria-pressed={f.conf}
+        onClick={() => setF({ ...f, conf: !f.conf })}
+      >
+        ⚠ Timing conflict <b>{all.filter(x => extConflict(x, cs)).length}</b>
+      </button>
+      <span className="sp" />
+      <button type="button" className="btn sm" onClick={() => extCsv(all)}>
+        Export CSV
+      </button>
+      {a.canWrite && (
+        <button type="button" className="btn sm pri" onClick={() => openExt()}>
+          + External dependency
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** the register as a table */
+function ExtTable({ s }: { s: ExtListState }) {
+  const { f, cs, rows } = s;
+  return (
+    <>
+      {rows.length ? (
+        <div className="tw">
+          <table className="xtab">
+            <thead>
+              <tr>
+                <th>Organisation</th>
+                <th>Dependency</th>
+                <th>Type</th>
+                <th>Expected</th>
+                <th>Exposure</th>
+                <th>Affected</th>
+                <th>Timing</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(x => {
+                const k = extConflict(x, cs);
+                return (
+                  <tr
+                    key={x.id}
+                    tabIndex={0}
+                    onClick={() => openExt(x.id)}
+                    onKeyDown={e => e.key === 'Enter' && openExt(x.id)}
+                  >
+                    <td>{x.org || <span className="missing">missing</span>}</td>
+                    <td>
+                      <b>{x.name}</b>
+                      {x.desc && <div className="hint">{x.desc.slice(0, 120)}</div>}
+                    </td>
+                    <td>{x.type}</td>
+                    <td>{x.due ? isQ(x.due) ? qLabel(x.due) : x.due : <span className="missing">missing</span>}</td>
+                    <td>
+                      <Badge e={x.exposure} />
+                      {x.exposure && x.exposureWhy && <div className="hint">{x.exposureWhy}</div>}
+                      {!x.exposure && x.aiExposure?.level && (
+                        <div className="hint">✦ proposal: {EXPO[x.aiExposure.level]}</div>
+                      )}
+                    </td>
+                    <td>{extItems(x, cs).length || '—'}</td>
+                    <td>
+                      {k ? (
+                        <span className="xconf">
+                          ⚠ expected {k.due}, “{k.card.title}” starts {k.start}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="empty">
+          No external dependency{f.exp !== 'all' || f.conf ? ' matches the filter' : ' recorded yet'}.
+        </p>
+      )}
+    </>
+  );
 }

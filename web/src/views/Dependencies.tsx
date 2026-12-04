@@ -38,12 +38,6 @@ const W = 200,
 function GraphMap() {
   const a = useApi();
   const g = a.data.graph.get('main');
-  const ro = !a.canWrite;
-  const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({});
-  const [link, setLink] = useState<string | null>(null);
-  const [focus, setFocus] = useState<string | null>(null);
-  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
-  const svg = useRef<SVGSVGElement>(null);
   if (!g)
     return (
       <p className="empty">
@@ -61,8 +55,72 @@ function GraphMap() {
         )}
       </p>
     );
-  const P = (n: GraphNode) => pos[n.id] || n;
+  return <GraphCanvas g={g} />;
+}
+
+/** state and actions of GraphCanvas */
+function useGraphCanvasState({ g }: { g: Graph }) {
+  const a = useApi();
+  const ro = !a.canWrite;
+  const [link, setLink] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(null);
   const save = (set: Partial<Graph>, reason: string) => write(f => api.patch<Graph>('graph', 'main', set, reason, f));
+  const { svg, P, down, move, up } = useNodeDrag(g, ro, save, n => click(n));
+  const click = async (n: GraphNode) => {
+    if (link && link !== n.id) {
+      const label = await openModal<string>(close => <EdgeForm onDone={close} />);
+      setLink(null);
+      if (label === undefined) return;
+      const [kind, text] = label.split('|');
+      await save(
+        { edges: [...g.edges, { id: rid('e'), a: link, b: n.id, kind: kind as GraphEdge['kind'], label: text }] },
+        'Map: link added',
+      );
+      return;
+    }
+    setFocus(focus === n.id ? null : n.id);
+  };
+  const { addNode, delNode, editEdge } = graphEdits(g, save);
+  const near = (id: string) =>
+    !focus || id === focus || g.edges.some(e => (e.a === focus && e.b === id) || (e.b === focus && e.a === id));
+  const w = Math.max(900, ...g.nodes.map(n => P(n).x + W + 40)),
+    h = Math.max(420, ...g.nodes.map(n => P(n).y + H + 40));
+  const fn = focus ? g.nodes.find(n => n.id === focus) : null;
+  return {
+    g,
+    ro,
+    link,
+    setLink,
+    focus,
+    setFocus,
+    svg,
+    P,
+    down,
+    move,
+    up,
+    click,
+    addNode,
+    delNode,
+    editEdge,
+    near,
+    w,
+    h,
+    fn,
+  };
+}
+type GraphCanvasState = ReturnType<typeof useGraphCanvasState>;
+
+/** dragging nodes: positions stay local while dragging and are saved on release; a release without movement is a click */
+function useNodeDrag(
+  g: Graph,
+  ro: boolean,
+  save: (set: Partial<Graph>, reason: string) => Promise<unknown>,
+  click: (n: GraphNode) => void,
+) {
+  const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({});
+  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const P = (n: GraphNode) => pos[n.id] || n;
   const pt = (e: RPE) => {
     const r = svg.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -94,20 +152,11 @@ function GraphMap() {
     }
     click(n);
   };
-  const click = async (n: GraphNode) => {
-    if (link && link !== n.id) {
-      const label = await openModal<string>(close => <EdgeForm onDone={close} />);
-      setLink(null);
-      if (label === undefined) return;
-      const [kind, text] = label.split('|');
-      await save(
-        { edges: [...g.edges, { id: rid('e'), a: link, b: n.id, kind: kind as GraphEdge['kind'], label: text }] },
-        'Map: link added',
-      );
-      return;
-    }
-    setFocus(focus === n.id ? null : n.id);
-  };
+  return { svg, P, down, move, up };
+}
+
+/** map edits that need a dialog or a confirmation: add a node, remove a node, edit or remove a link */
+function graphEdits(g: Graph, save: (set: Partial<Graph>, reason: string) => Promise<unknown>) {
   const addNode = async () => {
     const r = await openModal<{ kind: GraphNode['kind']; label: string; ref?: string }>(close => (
       <NodeForm onDone={close} />
@@ -150,119 +199,16 @@ function GraphMap() {
       );
     }
   };
-  const near = (id: string) =>
-    !focus || id === focus || g.edges.some(e => (e.a === focus && e.b === id) || (e.b === focus && e.a === id));
-  const w = Math.max(900, ...g.nodes.map(n => P(n).x + W + 40)),
-    h = Math.max(420, ...g.nodes.map(n => P(n).y + H + 40));
-  const fn = focus ? g.nodes.find(n => n.id === focus) : null;
+  return { addNode, delNode, editEdge };
+}
+
+/** the concept map: drag nodes, connect them, edit labels, focus on one concept */
+function GraphCanvas({ g }: { g: Graph }) {
+  const state = useGraphCanvasState({ g });
   return (
     <>
-      <div className="tools">
-        {!ro && (
-          <>
-            <button type="button" className="btn sm" onClick={addNode}>
-              + Node
-            </button>
-            <button
-              type="button"
-              className={`btn sm${link ? ' pri' : ''}`}
-              onClick={() => {
-                setLink(link ? null : focus);
-                if (!focus) toast('Click a node first, then “Connect”, then the target node.');
-              }}
-              disabled={!focus && !link}
-            >
-              {link ? 'Click the target node…' : 'Connect'}
-            </button>
-          </>
-        )}
-        {fn && (
-          <>
-            <span className="hint">
-              Focus: <b>{fn.label}</b>
-            </span>
-            {fn.ref && (
-              <a className="btn sm ghost" href={conceptLink(fn.ref.id)}>
-                Open concept
-              </a>
-            )}
-            {!ro && (
-              <button type="button" className="btn sm danger" onClick={() => delNode(fn)}>
-                Remove
-              </button>
-            )}
-            <button type="button" className="btn sm ghost" onClick={() => setFocus(null)}>
-              Clear focus
-            </button>
-          </>
-        )}
-      </div>
-      <div className="gwrap">
-        <svg
-          ref={svg}
-          width={w}
-          height={h}
-          className="gmap"
-          role="img"
-          aria-label="Concept dependency map"
-          onPointerMove={move}
-        >
-          <defs>
-            <marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-              <path d="M0 0L10 5L0 10z" fill="currentColor" />
-            </marker>
-          </defs>
-          {g.edges.map(e => {
-            const A = g.nodes.find(n => n.id === e.a),
-              B = g.nodes.find(n => n.id === e.b);
-            if (!A || !B) return null;
-            const a1 = P(A),
-              b1 = P(B);
-            const x1 = a1.x + W,
-              y1 = a1.y + H / 2,
-              x2 = b1.x,
-              y2 = b1.y + H / 2;
-            const dim = focus && !(near(e.a) && near(e.b));
-            return (
-              <g key={e.id} className={`ge k-${e.kind}${dim ? ' dim' : ''}`} onClick={() => !ro && editEdge(e)}>
-                <path
-                  d={`M${x1} ${y1} C${x1 + 80} ${y1} ${x2 - 80} ${y2} ${x2} ${y2}`}
-                  markerEnd={e.kind === 'prerequisite' ? 'url(#ar)' : undefined}
-                />
-                <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6}>
-                  {e.label}
-                </text>
-              </g>
-            );
-          })}
-          {g.nodes.map(n => {
-            const p = P(n);
-            return (
-              <g
-                key={n.id}
-                className={`gn k-${n.kind}${focus === n.id ? ' on' : ''}${near(n.id) ? '' : ' dim'}${link === n.id ? ' src' : ''}`}
-                transform={`translate(${p.x} ${p.y})`}
-                tabIndex={0}
-                role="button"
-                aria-label={n.label}
-                onPointerDown={e => down(e, n)}
-                onPointerUp={() => up(n)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') click(n);
-                }}
-              >
-                <rect width={W} height={H} />
-                <text x={12} y={24}>
-                  {n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label}
-                </text>
-                <text x={12} y={42} className="sub">
-                  {n.kind === 'concept' ? api.data.concepts.get(n.ref?.id || '')?.status || 'concept' : n.kind}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
+      <GraphTools state={state} />
+      <GraphSvg state={state} />
       <p className="hint">
         Drag nodes to arrange them. Click a node to focus on its links; click a link to edit it. Arrows point from the
         prerequisite to what depends on it.
@@ -401,5 +347,125 @@ function ItemDeps() {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** add, connect and focus tools */
+function GraphTools({ state }: { state: GraphCanvasState }) {
+  const { ro, link, setLink, focus, setFocus, addNode, delNode, fn } = state;
+  return (
+    <div className="tools">
+      {!ro && (
+        <>
+          <button type="button" className="btn sm" onClick={addNode}>
+            + Node
+          </button>
+          <button
+            type="button"
+            className={`btn sm${link ? ' pri' : ''}`}
+            onClick={() => {
+              setLink(link ? null : focus);
+              if (!focus) toast('Click a node first, then “Connect”, then the target node.');
+            }}
+            disabled={!focus && !link}
+          >
+            {link ? 'Click the target node…' : 'Connect'}
+          </button>
+        </>
+      )}
+      {fn && (
+        <>
+          <span className="hint">
+            Focus: <b>{fn.label}</b>
+          </span>
+          {fn.ref && (
+            <a className="btn sm ghost" href={conceptLink(fn.ref.id)}>
+              Open concept
+            </a>
+          )}
+          {!ro && (
+            <button type="button" className="btn sm danger" onClick={() => delNode(fn)}>
+              Remove
+            </button>
+          )}
+          <button type="button" className="btn sm ghost" onClick={() => setFocus(null)}>
+            Clear focus
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** the drawn map */
+function GraphSvg({ state }: { state: GraphCanvasState }) {
+  const { g, ro, link, focus, svg, P, down, move, up, click, editEdge, near, w, h } = state;
+  return (
+    <div className="gwrap">
+      <svg
+        ref={svg}
+        width={w}
+        height={h}
+        className="gmap"
+        role="img"
+        aria-label="Concept dependency map"
+        onPointerMove={move}
+      >
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+            <path d="M0 0L10 5L0 10z" fill="currentColor" />
+          </marker>
+        </defs>
+        {g.edges.map(e => {
+          const A = g.nodes.find(n => n.id === e.a),
+            B = g.nodes.find(n => n.id === e.b);
+          if (!A || !B) return null;
+          const a1 = P(A),
+            b1 = P(B);
+          const x1 = a1.x + W,
+            y1 = a1.y + H / 2,
+            x2 = b1.x,
+            y2 = b1.y + H / 2;
+          const dim = focus && !(near(e.a) && near(e.b));
+          return (
+            <g key={e.id} className={`ge k-${e.kind}${dim ? ' dim' : ''}`} onClick={() => !ro && editEdge(e)}>
+              <path
+                d={`M${x1} ${y1} C${x1 + 80} ${y1} ${x2 - 80} ${y2} ${x2} ${y2}`}
+                markerEnd={e.kind === 'prerequisite' ? 'url(#ar)' : undefined}
+              />
+              <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6}>
+                {e.label}
+              </text>
+            </g>
+          );
+        })}
+        {g.nodes.map(n => {
+          const p = P(n);
+          return (
+            <g
+              key={n.id}
+              className={`gn k-${n.kind}${focus === n.id ? ' on' : ''}${near(n.id) ? '' : ' dim'}${link === n.id ? ' src' : ''}`}
+              transform={`translate(${p.x} ${p.y})`}
+              tabIndex={0}
+              role="button"
+              aria-label={n.label}
+              onPointerDown={e => down(e, n)}
+              onPointerUp={() => up(n)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') click(n);
+              }}
+            >
+              <rect width={W} height={H} />
+              <text x={12} y={24}>
+                {n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label}
+              </text>
+              <text x={12} y={42} className="sub">
+                {n.kind === 'concept' ? api.data.concepts.get(n.ref?.id || '')?.status || 'concept' : n.kind}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

@@ -185,46 +185,58 @@ const showPw = (email: string, pw: string) =>
   ));
 export function UsersAdmin() {
   const a = useApi();
+  return a.me.auth === 'accounts' ? <AccountList /> : null;
+}
+
+type NewAccount = { email: string; name: string; role: Role };
+/** asks for e-mail, name and role of a new account */
+function askNewAccount() {
+  return openModal<NewAccount>(close => (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        close({ email: String(f.get('e')), name: String(f.get('n')), role: String(f.get('r')) as Role });
+      }}
+    >
+      <h3>New account</h3>
+      <label className="field">
+        E-mail
+        <input name="e" type="email" required autoFocus />
+      </label>
+      <label className="field">
+        Name <span className="hint">shown in the log</span>
+        <input name="n" required maxLength={80} />
+      </label>
+      <label className="field">
+        Role
+        <select name="r" defaultValue="editor">
+          <option value="reader">Reader — can read everything</option>
+          <option value="editor">Editor — can change the plan</option>
+          <option value="admin">Admin — also approves, runs AI, manages accounts</option>
+        </select>
+      </label>
+      <div className="acts">
+        <button type="button" className="btn ghost" onClick={() => close()}>
+          Cancel
+        </button>
+        <button className="btn pri">Create account</button>
+      </div>
+    </form>
+  ));
+}
+
+/** accounts of the workspace with role changes, password reset and disabling */
+/** state and actions of AccountList */
+function useAccountListState() {
+  const a = useApi();
   const [list, setList] = useState<U[] | null>(null);
   const load = () => api.req<U[]>('GET', '/api/users').then(setList, e => toast((e as Error).message));
   useEffect(() => {
-    if (a.me.auth === 'accounts') load();
-  }, [a.me.auth]);
-  if (a.me.auth !== 'accounts') return null;
+    load();
+  }, []);
   const add = async () => {
-    const v = await openModal<{ email: string; name: string; role: Role }>(close => (
-      <form
-        onSubmit={e => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          close({ email: String(f.get('e')), name: String(f.get('n')), role: String(f.get('r')) as Role });
-        }}
-      >
-        <h3>New account</h3>
-        <label className="field">
-          E-mail
-          <input name="e" type="email" required autoFocus />
-        </label>
-        <label className="field">
-          Name <span className="hint">shown in the log</span>
-          <input name="n" required maxLength={80} />
-        </label>
-        <label className="field">
-          Role
-          <select name="r" defaultValue="editor">
-            <option value="reader">Reader — can read everything</option>
-            <option value="editor">Editor — can change the plan</option>
-            <option value="admin">Admin — also approves, runs AI, manages accounts</option>
-          </select>
-        </label>
-        <div className="acts">
-          <button type="button" className="btn ghost" onClick={() => close()}>
-            Cancel
-          </button>
-          <button className="btn pri">Create account</button>
-        </div>
-      </form>
-    ));
+    const v = await askNewAccount();
     if (!v) return;
     try {
       const r = await api.req<{ user: U; password: string }>('POST', '/api/users', v);
@@ -244,6 +256,13 @@ export function UsersAdmin() {
       toast((e as Error).message);
     }
   };
+  return { a, list, add, upd };
+}
+type AccountListState = ReturnType<typeof useAccountListState>;
+
+function AccountList() {
+  const state = useAccountListState();
+  const { list, add } = state;
   return (
     <>
       <h2>Accounts</h2>
@@ -271,47 +290,55 @@ export function UsersAdmin() {
             </thead>
             <tbody>
               {list.map(u => (
-                <tr key={u.id} className={u.disabled ? 'off' : ''}>
-                  <td>
-                    {u.name}
-                    {u.id && u.email === a.me.email && <span className="hint"> (you)</span>}
-                  </td>
-                  <td>{u.email}</td>
-                  <td>
-                    <select
-                      aria-label={`Role of ${u.name}`}
-                      value={u.role}
-                      disabled={u.disabled}
-                      onChange={e => upd(u, { role: e.target.value as Role })}
-                    >
-                      <option value="reader">Reader</option>
-                      <option value="editor">Editor</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </td>
-                  <td>
-                    {u.disabled
-                      ? 'Disabled'
-                      : u.lastLogin
-                        ? new Date(u.lastLogin).toLocaleString('en-GB')
-                        : u.mustChange
-                          ? 'Not yet (temporary password)'
-                          : '—'}
-                  </td>
-                  <td className="acts-cell">
-                    <button type="button" className="btn sm ghost" onClick={() => upd(u, { reset: true })}>
-                      Reset password
-                    </button>
-                    <button type="button" className="btn sm ghost" onClick={() => upd(u, { disabled: !u.disabled })}>
-                      {u.disabled ? 'Enable' : 'Disable'}
-                    </button>
-                  </td>
-                </tr>
+                <AccountRow state={state} key={u.id} u={u} />
               ))}
             </tbody>
           </table>
         </div>
       )}
     </>
+  );
+}
+
+/** one account with its role, last sign-in and actions */
+function AccountRow({ state, u }: { state: AccountListState; u: U }) {
+  const { a, upd } = state;
+  return (
+    <tr key={u.id} className={u.disabled ? 'off' : ''}>
+      <td>
+        {u.name}
+        {u.id && u.email === a.me.email && <span className="hint"> (you)</span>}
+      </td>
+      <td>{u.email}</td>
+      <td>
+        <select
+          aria-label={`Role of ${u.name}`}
+          value={u.role}
+          disabled={u.disabled}
+          onChange={e => upd(u, { role: e.target.value as Role })}
+        >
+          <option value="reader">Reader</option>
+          <option value="editor">Editor</option>
+          <option value="admin">Admin</option>
+        </select>
+      </td>
+      <td>
+        {u.disabled
+          ? 'Disabled'
+          : u.lastLogin
+            ? new Date(u.lastLogin).toLocaleString('en-GB')
+            : u.mustChange
+              ? 'Not yet (temporary password)'
+              : '—'}
+      </td>
+      <td className="acts-cell">
+        <button type="button" className="btn sm ghost" onClick={() => upd(u, { reset: true })}>
+          Reset password
+        </button>
+        <button type="button" className="btn sm ghost" onClick={() => upd(u, { disabled: !u.disabled })}>
+          {u.disabled ? 'Enable' : 'Disable'}
+        </button>
+      </td>
+    </tr>
   );
 }

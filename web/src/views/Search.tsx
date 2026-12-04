@@ -3,8 +3,8 @@ import { qLabel } from '@vantage/shared';
 import { api } from '../api';
 import { openCard } from './CardDrawer';
 import { openDecision } from './Decisions';
-/** search everything: capabilities, moments, concepts, decisions, strategic goals; Enter or click jumps there */
-export function Search({ onPick }: { onPick: (v?: unknown) => void }) {
+/** state and actions of Search */
+function useSearchState({ onPick }: { onPick: (v?: unknown) => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const items = useMemo(() => {
@@ -61,6 +61,14 @@ export function Search({ onPick }: { onPick: (v?: unknown) => void }) {
     onPick();
     it.go();
   };
+  return { q, setQ, i, setI, items, pick };
+}
+type SearchState = ReturnType<typeof useSearchState>;
+
+/** search everything: capabilities, moments, concepts, decisions, strategic goals; Enter or click jumps there */
+export function Search({ onPick }: { onPick: (v?: unknown) => void }) {
+  const s = useSearchState({ onPick });
+  const { q, setQ, i, setI, items, pick } = s;
   return (
     <div className="search-p">
       <label className="field">
@@ -88,17 +96,25 @@ export function Search({ onPick }: { onPick: (v?: unknown) => void }) {
           aria-controls="srl"
         />
       </label>
-      <ul id="srl" role="listbox" className="srl">
-        {items.map((it, n) => (
-          <li key={n} role="option" aria-selected={n === i}>
-            <button type="button" onClick={() => pick(n)}>
-              <b>{it.t}</b>
-              <span>{it.k}</span>
-            </button>
-          </li>
-        ))}
-        {q && !items.length && <li className="hint">Nothing found.</li>}
-      </ul>
+      <SearchResults s={s} />
     </div>
+  );
+}
+
+/** result list */
+function SearchResults({ s }: { s: SearchState }) {
+  const { q, i, items, pick } = s;
+  return (
+    <ul id="srl" role="listbox" className="srl">
+      {items.map((it, n) => (
+        <li key={n} role="option" aria-selected={n === i}>
+          <button type="button" onClick={() => pick(n)}>
+            <b>{it.t}</b>
+            <span>{it.k}</span>
+          </button>
+        </li>
+      ))}
+      {q && !items.length && <li className="hint">Nothing found.</li>}
+    </ul>
   );
 }

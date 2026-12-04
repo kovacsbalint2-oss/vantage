@@ -1,91 +1,17 @@
 import type { Store } from './store.js';
 import { qAdd, qNow } from '@vantage/shared';
 /** Sample workspace: a fictional EV-charging company. Loaded once into an empty data directory (SEED=sample, default). */
-export function seed(store: Store) {
-  const by = 'sample',
-    q0 = qNow(),
-    Q = (k: number) => qAdd(q0, k);
-  const lanes: [string, string, string][] = [
-    ['app', 'Driver app', 'mobile experience'],
-    ['web', 'Web portal', 'self-service on the web'],
-    ['fleet', 'Fleet portal', 'B2B customers'],
-    ['platform', 'Charging platform', 'backend services'],
-    ['energy', 'Energy & pricing', 'tariffs and smart charging'],
-  ];
-  lanes.forEach(([id, name, hint], i) => store.create('lanes', { name, hint, order: i }, by, undefined, id));
-  store.create(
-    'strategy',
-    {
-      vision: 'Charging an electric car should be as easy as parking it: plug in, walk away, pay the fair price.',
-      goals: [
-        {
-          id: 'G1',
-          title: 'Make public charging invisible',
-          outcome: 'Drivers start charging without an app, a card or a tariff choice.',
-          measure: 'Share of sessions started by plugging in',
-          target: '60%',
-          by: '2028',
-        },
-        {
-          id: 'G2',
-          title: 'Grow fleet revenue',
-          outcome: 'Fleets run charging, limits and invoices in one place.',
-          measure: 'Paying fleets',
-          target: '400',
-          by: '2028',
-        },
-        {
-          id: 'G3',
-          title: 'Cheapest kWh through smart energy',
-          outcome: 'Most charging happens when energy is cheap and clean.',
-          measure: 'Share of kWh charged off-peak',
-          target: '45%',
-          by: '2028',
-        },
-      ],
-      principles: [
-        'One account for drivers and fleets',
-        'Open standards before proprietary integrations',
-        'Every price is explainable to the driver',
-      ],
-      nonGoals: ['Selling charging hardware', 'Running our own energy trading desk'],
-    },
-    by,
-    undefined,
-    'main',
-  );
-  const con = (
-    id: string,
-    title: string,
-    status: string,
-    priority: number,
-    summary: Record<string, string>,
-    more: Record<string, unknown>,
-  ) =>
-    store.create(
-      'concepts',
-      {
-        title,
-        status,
-        priority,
-        summary,
-        kpis: [],
-        vision: '',
-        elements: [],
-        flow: [],
-        notDoing: [],
-        deliverables: [],
-        followOns: [],
-        external: [],
-        legal: { state: '', notes: '' },
-        questions: [],
-        ...more,
-      },
-      by,
-      undefined,
-      id,
-    );
-  con(
+/** concept data: id, title, status, priority, summary, other fields */
+/** empty fields every sample item starts from */
+const blank = {
+  spec: { goal: '', why: '', who: '', scope: [], ac: [], success: [], out: [], notes: '' },
+  legal: { state: '', changes: '', tasks: '', owner: '', due: '', next: '' },
+  prereqs: [],
+  deliverables: [],
+};
+type ConceptSeed = [string, string, string, number, Record<string, string>, Record<string, unknown>];
+const SAMPLE_CONCEPTS: ConceptSeed[] = [
+  [
     'plugcharge',
     'Plug & Charge',
     'Accepted',
@@ -182,8 +108,8 @@ export function seed(store: Store) {
         },
       ],
     },
-  );
-  con(
+  ],
+  [
     'fleet',
     'Fleet portal',
     'Reviewed',
@@ -224,8 +150,8 @@ export function seed(store: Store) {
         },
       ],
     },
-  );
-  con(
+  ],
+  [
     'offpeak',
     'Smart off-peak charging',
     'Drafted',
@@ -249,14 +175,114 @@ export function seed(store: Store) {
         },
       ],
     },
+  ],
+];
+
+export function seed(store: Store) {
+  const by = 'sample',
+    q0 = qNow(),
+    Q = (k: number) => qAdd(q0, k);
+  seedLanesAndStrategy(store, by);
+  seedConcepts(store, by);
+  seedCards(store, by, Q);
+  seedMoments(store, by, Q);
+  seedDecisions(store, by, Q);
+  seedExternal(store, by, Q);
+  seedGraph(store, by);
+}
+
+/** lanes and the strategy with three goals */
+function seedLanesAndStrategy(store: Store, by: string) {
+  const lanes: [string, string, string][] = [
+    ['app', 'Driver app', 'mobile experience'],
+    ['web', 'Web portal', 'self-service on the web'],
+    ['fleet', 'Fleet portal', 'B2B customers'],
+    ['platform', 'Charging platform', 'backend services'],
+    ['energy', 'Energy & pricing', 'tariffs and smart charging'],
+  ];
+  lanes.forEach(([id, name, hint], i) => store.create('lanes', { name, hint, order: i }, by, undefined, id));
+  store.create(
+    'strategy',
+    {
+      vision: 'Charging an electric car should be as easy as parking it: plug in, walk away, pay the fair price.',
+      goals: [
+        {
+          id: 'G1',
+          title: 'Make public charging invisible',
+          outcome: 'Drivers start charging without an app, a card or a tariff choice.',
+          measure: 'Share of sessions started by plugging in',
+          target: '60%',
+          by: '2028',
+        },
+        {
+          id: 'G2',
+          title: 'Grow fleet revenue',
+          outcome: 'Fleets run charging, limits and invoices in one place.',
+          measure: 'Paying fleets',
+          target: '400',
+          by: '2028',
+        },
+        {
+          id: 'G3',
+          title: 'Cheapest kWh through smart energy',
+          outcome: 'Most charging happens when energy is cheap and clean.',
+          measure: 'Share of kWh charged off-peak',
+          target: '45%',
+          by: '2028',
+        },
+      ],
+      principles: [
+        'One account for drivers and fleets',
+        'Open standards before proprietary integrations',
+        'Every price is explainable to the driver',
+      ],
+      nonGoals: ['Selling charging hardware', 'Running our own energy trading desk'],
+    },
+    by,
+    undefined,
+    'main',
   );
-  const blank = {
-    spec: { goal: '', why: '', who: '', scope: [], ac: [], success: [], out: [], notes: '' },
-    legal: { state: '', changes: '', tasks: '', owner: '', due: '', next: '' },
-    prereqs: [],
-    deliverables: [],
-  };
-  const card = (
+}
+
+/** three concepts at different maturity */
+function seedConcepts(store: Store, by: string) {
+  const con = (
+    id: string,
+    title: string,
+    status: string,
+    priority: number,
+    summary: Record<string, string>,
+    more: Record<string, unknown>,
+  ) =>
+    store.create(
+      'concepts',
+      {
+        title,
+        status,
+        priority,
+        summary,
+        kpis: [],
+        vision: '',
+        elements: [],
+        flow: [],
+        notDoing: [],
+        deliverables: [],
+        followOns: [],
+        external: [],
+        legal: { state: '', notes: '' },
+        questions: [],
+        ...more,
+      },
+      by,
+      undefined,
+      id,
+    );
+  SAMPLE_CONCEPTS.forEach(c => con(...c));
+}
+
+/** creates sample items with the empty fields filled in */
+function cardMaker(store: Store, by: string) {
+  return (
     id: string,
     title: string,
     q: string,
@@ -273,6 +299,11 @@ export function seed(store: Store) {
       undefined,
       id,
     );
+}
+
+/** fifteen roadmap items with bound deliverables */
+function seedCards(store: Store, by: string, Q: (k: number) => string) {
+  const card = cardMaker(store, by);
   card('c01', 'Live charger availability map', Q(0), ['app'], 'done', 'G1', []);
   card('c02', 'Plug & Charge contract certificates', Q(0), ['platform', 'app'], 'dev', 'G1', ['plugcharge'], {
     deliverables: ['pc1'],
@@ -335,6 +366,10 @@ export function seed(store: Store) {
   card('c15', 'Account self-service on the web', Q(1), ['web'], 'blocked', 'G1', [], {
     blockedReason: 'Waiting for the identity provider contract',
   });
+}
+
+/** marketable moments paired with items and concepts */
+function seedMoments(store: Store, by: string, Q: (k: number) => string) {
   const mo = (id: string, title: string, q: string, outcome: string, pair: { type: 'card' | 'concept'; id: string }) =>
     store.create(
       'cards',
@@ -368,6 +403,10 @@ export function seed(store: Store) {
     'Drivers set a departure time; the app charges when it is cheapest.',
     { type: 'concept', id: 'offpeak' },
   );
+}
+
+/** decisions with due quarters and preparation */
+function seedDecisions(store: Store, by: string, Q: (k: number) => string) {
   const dec = (
     id: string,
     title: string,
@@ -441,6 +480,10 @@ export function seed(store: Store) {
     ['c13'],
     { goals: ['G3'] },
   );
+}
+
+/** external dependencies, one with a timing conflict */
+function seedExternal(store: Store, by: string, Q: (k: number) => string) {
   const ext = (id: string, name: string, org: string, type: string, due: string, more: Record<string, unknown>) =>
     store.create(
       'extdeps',
@@ -483,6 +526,10 @@ export function seed(store: Store) {
     exposure: 'low',
     exposureWhy: 'Licence signed; renewal only.',
   });
+}
+
+/** the concept map */
+function seedGraph(store: Store, by: string) {
   store.create(
     'graph',
     {

@@ -35,14 +35,8 @@ export interface Cfg extends AuthCfg {
   adminEmail?: string;
 }
 
-export async function build(cfg: Cfg) {
-  const store = new Store(cfg.dataDir);
-  if (store.isEmpty() && cfg.seed === 'sample') seed(store);
-  ensureSkills(store);
-  const ai: AiCfg = cfg.ai || { provider: 'off', key: '', model: '', baseUrl: '' };
-  const jc: JiraCfg = cfg.jira || { base: '', email: '', token: '', project: '', issueType: 'Epic' };
-  const app = Fastify({ logger: false, bodyLimit: 20 * 1024 * 1024 });
-  await app.register(cookie);
+/** who is asking and what they may do: from the session (accounts mode) or the admin cookie and the name header (open mode) */
+function requestAuth(cfg: Cfg) {
   const accounts = cfg.authMode === 'accounts';
   const users = accounts ? new Users(cfg.dataDir) : null;
   if (users) users.bootstrap(cfg.adminEmail || '', cfg.adminHash);
@@ -60,14 +54,6 @@ export async function build(cfg: Cfg) {
       return '';
     }
   };
-  /* accounts mode: nothing but sign-in is reachable without a session */
-  if (accounts)
-    app.addHook('onRequest', async (r, rep) => {
-      const u = r.url.split('?')[0];
-      if (u.startsWith('/api/') && !['/api/me', '/api/login', '/api/logout'].includes(u) && !userOf(r))
-        return rep.code(401).send({ error: 'Sign in first.' });
-    });
-  const isCol = (c: string): c is Collection => (COLLECTIONS as readonly string[]).includes(c);
   /** every write: a writer role and a name for the log */
   const writer = (r: FastifyRequest, admin = false) => {
     const ro = role(r);
@@ -76,6 +62,36 @@ export async function build(cfg: Cfg) {
     if (!n) throw new WriteError(400, 'Give your name before the first change; it goes into the log.');
     return ro === 'admin' ? `${n} (admin)` : n;
   };
+  return { accounts, users, userOf, role, who, writer };
+}
+
+/** a running server's housekeeping: a snapshot per day */
+function startDailySnapshots(store: Store) {
+  const daily = setInterval(() => {
+    store.dailySnapshot().catch(() => {});
+  }, 3600e3);
+  daily.unref();
+  store.dailySnapshot().catch(() => {});
+  return () => clearInterval(daily);
+}
+
+export async function build(cfg: Cfg) {
+  const store = new Store(cfg.dataDir);
+  if (store.isEmpty() && cfg.seed === 'sample') seed(store);
+  ensureSkills(store);
+  const ai: AiCfg = cfg.ai || { provider: 'off', key: '', model: '', baseUrl: '' };
+  const jc: JiraCfg = cfg.jira || { base: '', email: '', token: '', project: '', issueType: 'Epic' };
+  const app = Fastify({ logger: false, bodyLimit: 20 * 1024 * 1024 });
+  await app.register(cookie);
+  const { accounts, users, userOf, role, who, writer } = requestAuth(cfg);
+  /* accounts mode: nothing but sign-in is reachable without a session */
+  if (accounts)
+    app.addHook('onRequest', async (r, rep) => {
+      const u = r.url.split('?')[0];
+      if (u.startsWith('/api/') && !['/api/me', '/api/login', '/api/logout'].includes(u) && !userOf(r))
+        return rep.code(401).send({ error: 'Sign in first.' });
+    });
+  const isCol = (c: string): c is Collection => (COLLECTIONS as readonly string[]).includes(c);
   const ctx: Ctx = { app, store, cfg, ai, jc, users, userOf, role, who, writer, isCol };
   app.setErrorHandler((e: Error, _r, rep: FastifyReply) => {
     if (e instanceof WriteError)
@@ -113,13 +129,9 @@ export async function build(cfg: Cfg) {
       r.url.startsWith('/api/') ? rep.code(404).send({ error: 'not found' }) : rep.sendFile('index.html'),
     );
   }
-  const daily = setInterval(() => {
-    store.dailySnapshot().catch(() => {});
-  }, 3600e3);
-  daily.unref();
-  store.dailySnapshot().catch(() => {});
+  const stopDaily = startDailySnapshots(store);
   app.addHook('onClose', async () => {
-    clearInterval(daily);
+    stopDaily();
     await store.settle();
   });
   return { app, store };

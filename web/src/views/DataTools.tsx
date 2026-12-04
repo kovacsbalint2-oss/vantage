@@ -4,7 +4,8 @@ import { openModal, toast } from '../ui';
 
 /** Workspace data: full JSON export and checked import. */
 type Report = { ok: boolean; errors: string[]; warnings: string[]; counts: Record<string, number> };
-export function DataTools() {
+/** state and actions of DataTools */
+function useDataToolsState() {
   const [st, setSt] = useState<{ name: string; body: unknown; rep: Report } | null>(null);
   const pick = async (f?: File) => {
     if (!f) return;
@@ -50,6 +51,13 @@ export function DataTools() {
       toast((e as Error).message);
     }
   };
+  return { st, setSt, pick, run };
+}
+type DataToolsState = ReturnType<typeof useDataToolsState>;
+
+export function DataTools() {
+  const s = useDataToolsState();
+  const { pick } = s;
   return (
     <>
       <h2>Workspace data</h2>
@@ -73,6 +81,16 @@ export function DataTools() {
           />
         </label>
       </div>
+      <ImportReport s={s} />
+    </>
+  );
+}
+
+/** result of the import check and the import button */
+function ImportReport({ s }: { s: DataToolsState }) {
+  const { st, setSt, run } = s;
+  return (
+    <>
       {st && (
         <div className="imprep">
           <p>

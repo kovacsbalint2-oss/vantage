@@ -8,7 +8,8 @@ import { JiraConflicts } from './JiraConflicts';
 
 /** Admin tools: executive export behind the integrity check, marketable moments, Jira export and sync. */
 type Mom = { cardId: string; title: string; outcome: string; surface: string; sel: boolean };
-export function AdminTools() {
+/** state and actions of AdminTools */
+function useAdminToolsState() {
   const a = useApi();
   const [moms, setMoms] = useState<Mom[] | null>(null);
   const [jq, setJq] = useState(qNow());
@@ -72,6 +73,24 @@ export function AdminTools() {
     }
   };
   const fail = chk?.some(c => c.level === 'FAIL');
+  return { a, moms, setMoms, jq, setJq, chk, refresh, approve, jira, check, fail };
+}
+type AdminToolsState = ReturnType<typeof useAdminToolsState>;
+
+export function AdminTools() {
+  const s = useAdminToolsState();
+  return (
+    <>
+      <ExecutiveExport s={s} />
+      <MomentsRefresh s={s} />
+      <JiraTools s={s} />
+    </>
+  );
+}
+
+/** integrity check and the executive HTML export */
+function ExecutiveExport({ s }: { s: AdminToolsState }) {
+  const { chk, check, fail } = s;
   return (
     <>
       <h2>Executive export</h2>
@@ -116,6 +135,15 @@ export function AdminTools() {
           (the file will contain the broken links).
         </p>
       )}
+    </>
+  );
+}
+
+/** AI proposals for marketable moments */
+function MomentsRefresh({ s }: { s: AdminToolsState }) {
+  const { a, moms, setMoms, refresh, approve } = s;
+  return (
+    <>
       <h2>Marketable moments</h2>
       <p className="hint">
         The AI proposes customer-visible moments for future capabilities that have none. Approved moments are paired
@@ -170,6 +198,15 @@ export function AdminTools() {
         ) : (
           <p className="hint">Every future capability already has a moment.</p>
         ))}
+    </>
+  );
+}
+
+/** Jira export, sync and conflicts */
+function JiraTools({ s }: { s: AdminToolsState }) {
+  const { a, jq, setJq, jira } = s;
+  return (
+    <>
       <h2>Jira</h2>
       {a.me.jira ? (
         <>

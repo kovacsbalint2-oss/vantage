@@ -54,7 +54,8 @@ const TITLES: Record<View, string> = {
   admin: 'Admin',
 };
 
-export function App() {
+/** state and actions of App */
+function useAppState() {
   const a = useApi();
   const [view, setView] = useState<View>(fromHash);
   const [menu, setMenu] = useState(false);
@@ -109,13 +110,6 @@ export function App() {
     return () => window.removeEventListener('keydown', k);
   }, []);
   useForcedPassword();
-  if (a.me.auth === 'accounts' && !a.me.signedIn)
-    return (
-      <>
-        <SignIn />
-        <ModalHost />
-      </>
-    );
   const V = VIEWS[view];
   const pending = [...a.data.proposals.values()].filter(p => p.status === 'pending').length;
   const open = [...a.data.decisions.values()].filter(
@@ -129,155 +123,27 @@ export function App() {
     ['dependencies', 'Dependencies', null],
     ['pi', 'PI input scope', null],
   ];
-  const login = async () => {
-    const pw = await openModal<string>(close => (
-      <form
-        onSubmit={e => {
-          e.preventDefault();
-          close(String(new FormData(e.currentTarget).get('p') || ''));
-        }}
-      >
-        <h3>Admin login</h3>
-        <label className="field">
-          Password
-          <input name="p" type="password" autoFocus required autoComplete="current-password" />
-        </label>
-        <div className="acts">
-          <button type="button" className="btn ghost" onClick={() => close()}>
-            Cancel
-          </button>
-          <button className="btn pri">Log in</button>
-        </div>
-      </form>
-    ));
-    if (pw) {
-      try {
-        await api.login(pw);
-        toast('Logged in as admin.');
-      } catch (e) {
-        toast((e as Error).message);
-      }
-    }
-  };
+  return { a, view, menu, setMenu, theme, setTheme, V, pending, nav };
+}
+type AppState = ReturnType<typeof useAppState>;
+
+export function App() {
+  const state = useAppState();
+  if (state.a.me.auth === 'accounts' && !state.a.me.signedIn)
+    return (
+      <>
+        <SignIn />
+        <ModalHost />
+      </>
+    );
+  const { a, view, V } = state;
   return (
     <div className="shell">
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="top">
-        <button type="button" className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          ☰
-        </button>
-        <a className="brand" href="#/strategy">
-          <span className="logo" aria-hidden="true">
-            V
-          </span>
-          <span className="bname">Vantage</span>
-        </a>
-        <button type="button" className="searchbtn" onClick={() => openModal(close => <Search onPick={close} />, true)}>
-          Search everything <kbd>/</kbd>
-        </button>
-        <span className="sp" />
-        {a.me.auth === 'accounts' ? (
-          <button type="button" className="who" onClick={() => accountMenu()} title="Your account">
-            {a.me.role === 'admin' ? `Admin: ${a.name}` : a.me.role === 'reader' ? `${a.name} · read only` : a.name}
-          </button>
-        ) : (
-          <button type="button" className="who" onClick={() => editName()} title="Change your name">
-            {a.me.role === 'reader'
-              ? 'Read only'
-              : a.me.role === 'admin'
-                ? `Admin: ${a.name || 'no name'}`
-                : a.name || 'Set your name'}
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn sm ghost"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          aria-label="Toggle dark mode"
-        >
-          {theme === 'dark' ? 'Light' : 'Dark'}
-        </button>
-        {a.canWrite && view === 'roadmap' && (
-          <button
-            type="button"
-            className="btn sm pri"
-            onClick={async () => {
-              const { qNow } = await import('@vantage/shared');
-              const r = await api
-                .create('cards', {
-                  kind: 'capability',
-                  title: 'New capability',
-                  q: qNow(),
-                  lanes: [],
-                  status: 'backlog',
-                  concepts: [],
-                  deliverables: [],
-                  prereqs: [],
-                  spec: { goal: '', why: '', who: '', scope: [], ac: [], success: [], out: [], notes: '' },
-                  legal: { state: '', changes: '', tasks: '', owner: '', due: '', next: '' },
-                } as never)
-                .catch(e => {
-                  toast(e.message);
-                  return null;
-                });
-              if (r) openCard(r.id, true);
-            }}
-          >
-            + New item
-          </button>
-        )}
-      </header>
-      <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
-        <ul>
-          {nav.map(([v, l, n]) => (
-            <li key={v}>
-              <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
-                {l}
-                {n != null && <span className="n">{n}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <ul className="sec">
-          {(['proposals', 'log', 'trash', 'skills', 'news', 'help'] as View[]).map(v => (
-            <li key={v}>
-              <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
-                {TITLES[v]}
-                {v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}
-              </a>
-            </li>
-          ))}
-          {a.me.role === 'admin' && (
-            <li>
-              <a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>
-                Admin
-              </a>
-            </li>
-          )}
-          {a.me.auth === 'accounts' ? (
-            <li>
-              <button type="button" className="linkish" onClick={() => api.logout()}>
-                Sign out
-              </button>
-            </li>
-          ) : a.me.role === 'admin' ? (
-            <li>
-              <button type="button" className="linkish" onClick={() => api.logout()}>
-                Log out
-              </button>
-            </li>
-          ) : (
-            <li>
-              <button type="button" className="linkish" onClick={login}>
-                Admin login
-              </button>
-            </li>
-          )}
-        </ul>
-        <p className="ver">Vantage v{a.me.version}</p>
-      </nav>
+      <TopBar state={state} />
+      <SideNav state={state} />
       <main id="main" tabIndex={-1}>
         {a.ready ? <V /> : <p className="hint pad">Loading…</p>}
       </main>
@@ -285,5 +151,165 @@ export function App() {
       {view !== 'decisions' && <DecisionPanel />}
       <ModalHost />
     </div>
+  );
+}
+
+/** asks for the admin password (open mode) */
+async function adminLogin() {
+  const pw = await openModal<string>(close => (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        close(String(new FormData(e.currentTarget).get('p') || ''));
+      }}
+    >
+      <h3>Admin login</h3>
+      <label className="field">
+        Password
+        <input name="p" type="password" autoFocus required autoComplete="current-password" />
+      </label>
+      <div className="acts">
+        <button type="button" className="btn ghost" onClick={() => close()}>
+          Cancel
+        </button>
+        <button className="btn pri">Log in</button>
+      </div>
+    </form>
+  ));
+  if (pw) {
+    try {
+      await api.login(pw);
+      toast('Logged in as admin.');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  }
+}
+
+/** brand, search, account and theme */
+function TopBar({ state }: { state: AppState }) {
+  const { a, view, menu, setMenu, theme, setTheme } = state;
+  return (
+    <header className="top">
+      <button type="button" className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        ☰
+      </button>
+      <a className="brand" href="#/strategy">
+        <span className="logo" aria-hidden="true">
+          V
+        </span>
+        <span className="bname">Vantage</span>
+      </a>
+      <button type="button" className="searchbtn" onClick={() => openModal(close => <Search onPick={close} />, true)}>
+        Search everything <kbd>/</kbd>
+      </button>
+      <span className="sp" />
+      {a.me.auth === 'accounts' ? (
+        <button type="button" className="who" onClick={() => accountMenu()} title="Your account">
+          {a.me.role === 'admin' ? `Admin: ${a.name}` : a.me.role === 'reader' ? `${a.name} · read only` : a.name}
+        </button>
+      ) : (
+        <button type="button" className="who" onClick={() => editName()} title="Change your name">
+          {a.me.role === 'reader'
+            ? 'Read only'
+            : a.me.role === 'admin'
+              ? `Admin: ${a.name || 'no name'}`
+              : a.name || 'Set your name'}
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn sm ghost"
+        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        aria-label="Toggle dark mode"
+      >
+        {theme === 'dark' ? 'Light' : 'Dark'}
+      </button>
+      {a.canWrite && view === 'roadmap' && (
+        <button
+          type="button"
+          className="btn sm pri"
+          onClick={async () => {
+            const { qNow } = await import('@vantage/shared');
+            const r = await api
+              .create('cards', {
+                kind: 'capability',
+                title: 'New capability',
+                q: qNow(),
+                lanes: [],
+                status: 'backlog',
+                concepts: [],
+                deliverables: [],
+                prereqs: [],
+                spec: { goal: '', why: '', who: '', scope: [], ac: [], success: [], out: [], notes: '' },
+                legal: { state: '', changes: '', tasks: '', owner: '', due: '', next: '' },
+              } as never)
+              .catch(e => {
+                toast(e.message);
+                return null;
+              });
+            if (r) openCard(r.id, true);
+          }}
+        >
+          + New item
+        </button>
+      )}
+    </header>
+  );
+}
+
+/** main navigation with counts */
+function SideNav({ state }: { state: AppState }) {
+  const { a, view, menu, pending, nav } = state;
+  return (
+    <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
+      <ul>
+        {nav.map(([v, l, n]) => (
+          <li key={v}>
+            <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
+              {l}
+              {n != null && <span className="n">{n}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <ul className="sec">
+        {(['proposals', 'log', 'trash', 'skills', 'news', 'help'] as View[]).map(v => (
+          <li key={v}>
+            <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
+              {TITLES[v]}
+              {v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}
+            </a>
+          </li>
+        ))}
+        {a.me.role === 'admin' && (
+          <li>
+            <a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>
+              Admin
+            </a>
+          </li>
+        )}
+        {a.me.auth === 'accounts' ? (
+          <li>
+            <button type="button" className="linkish" onClick={() => api.logout()}>
+              Sign out
+            </button>
+          </li>
+        ) : a.me.role === 'admin' ? (
+          <li>
+            <button type="button" className="linkish" onClick={() => api.logout()}>
+              Log out
+            </button>
+          </li>
+        ) : (
+          <li>
+            <button type="button" className="linkish" onClick={adminLogin}>
+              Admin login
+            </button>
+          </li>
+        )}
+      </ul>
+      <p className="ver">Vantage v{a.me.version}</p>
+    </nav>
   );
 }

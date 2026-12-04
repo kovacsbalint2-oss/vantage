@@ -145,53 +145,67 @@ const cardCtx = (c: Card) => ({
 });
 const cards = (store: Store) => new Map(store.list('cards').map(c => [c.id, c]));
 
+/** one model call with a 120 s timeout; provider errors become 502, a missing configuration 503 */
 export async function callModel(cfg: AiCfg, system: string, user: string): Promise<string> {
   if (cfg.provider === 'off' || (!cfg.key && cfg.provider !== 'mock'))
     throw new WriteError(503, 'AI is not configured on the server (AI_PROVIDER, AI_API_KEY).');
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 120000);
   try {
-    if (cfg.provider === 'anthropic') {
-      const r = await fetch(`${cfg.baseUrl || 'https://api.anthropic.com'}/v1/messages`, {
-        method: 'POST',
-        signal: ctl.signal,
-        headers: { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({
-          model: cfg.model,
-          max_tokens: 4000,
-          system,
-          messages: [{ role: 'user', content: user }],
-        }),
-      });
-      const j = (await r.json()) as { content?: { type: string; text: string }[]; error?: { message: string } };
-      if (!r.ok) throw new WriteError(502, `AI provider: ${j.error?.message || r.status}`);
-      return (j.content || [])
-        .filter(x => x.type === 'text')
-        .map(x => x.text)
-        .join('');
-    }
-    const r = await fetch(`${cfg.baseUrl || 'https://api.openai.com/v1'}/chat/completions`, {
-      method: 'POST',
-      signal: ctl.signal,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` },
-      body: JSON.stringify({
-        model: cfg.model,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-        response_format: { type: 'json_object' },
-      }),
-    });
-    const j = (await r.json()) as { choices?: { message: { content: string } }[]; error?: { message: string } };
-    if (!r.ok) throw new WriteError(502, `AI provider: ${j.error?.message || r.status}`);
-    return j.choices?.[0]?.message.content || '';
+    return cfg.provider === 'anthropic'
+      ? await anthropic(cfg, system, user, ctl.signal)
+      : await openAiCompatible(cfg, system, user, ctl.signal);
   } catch (e) {
     if (e instanceof WriteError) throw e;
     throw new WriteError(502, `AI provider unreachable: ${(e as Error).message}`);
   } finally {
     clearTimeout(t);
   }
+}
+
+type ProviderError = { error?: { message: string } };
+async function post<T>(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal) {
+  const r = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+  const j = (await r.json()) as T & ProviderError;
+  if (!r.ok) throw new WriteError(502, `AI provider: ${j.error?.message || r.status}`);
+  return j;
+}
+
+/** Anthropic Messages API: text blocks of the answer, joined */
+async function anthropic(cfg: AiCfg, system: string, user: string, signal: AbortSignal) {
+  const j = await post<{ content?: { type: string; text: string }[] }>(
+    `${cfg.baseUrl || 'https://api.anthropic.com'}/v1/messages`,
+    { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' },
+    { model: cfg.model, max_tokens: 4000, system, messages: [{ role: 'user', content: user }] },
+    signal,
+  );
+  return (j.content || [])
+    .filter(x => x.type === 'text')
+    .map(x => x.text)
+    .join('');
+}
+
+/** OpenAI-compatible chat completions in JSON mode */
+async function openAiCompatible(cfg: AiCfg, system: string, user: string, signal: AbortSignal) {
+  const j = await post<{ choices?: { message: { content: string } }[] }>(
+    `${cfg.baseUrl || 'https://api.openai.com/v1'}/chat/completions`,
+    { authorization: `Bearer ${cfg.key}` },
+    {
+      model: cfg.model,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      response_format: { type: 'json_object' },
+    },
+    signal,
+  );
+  return j.choices?.[0]?.message.content || '';
 }
 export const parseJson = (s: string): Record<string, unknown> => {
   const a = s.indexOf('{'),

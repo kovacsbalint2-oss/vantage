@@ -14,44 +14,47 @@ const COLS: [keyof DesignSystem['colors'], string][] = [
   ['line', 'Lines'],
   ['surface', 'Cards'],
 ];
+/** reads a design-system file: .json tokens, .css custom properties, anything else as guidelines text */
 export function parseDs(name: string, txt: string): Partial<DesignSystem> {
-  if (/\.json$/i.test(name)) {
-    const j = JSON.parse(txt);
-    return {
-      name: j.name || '',
-      brand: j.brand || '',
-      text: j.text || j.guidelines || '',
-      colors: j.colors || {},
-      font: j.font || '',
-      radius: String(j.radius ?? ''),
-      nav: j.nav || [],
-      menu: j.menu || [],
-    };
-  }
-  if (/\.css$/i.test(name)) {
-    const v = (n: string) =>
-      (new RegExp(`--(?:color-)?(?:${n})\\s*:\\s*([^;]+);`, 'i').exec(txt) || [])[1]?.trim() || '';
-    const rad = (/--(?:radius|border-radius|radius-md)\s*:\s*([0-9.]+)px/i.exec(txt) || [])[1];
-    return {
-      text: `Visual tokens from ${name}.`,
-      colors: {
-        primary: v('primary|brand|accent'),
-        background: v('background|bg'),
-        text: v('text|fg|foreground|ink'),
-        muted: v('muted|text-muted'),
-        line: v('border|line'),
-        surface: v('surface|card'),
-      },
-      font: ((/--(?:font|font-family|font-sans)\s*:\s*([^;]+);/i.exec(txt) || [])[1] || '').trim(),
-      radius: rad ? String(Math.round(+rad)) : '',
-    };
-  }
+  if (/\.json$/i.test(name)) return fromJson(JSON.parse(txt));
+  if (/\.css$/i.test(name)) return fromCss(name, txt);
   return { text: txt };
+}
+function fromJson(j: Record<string, unknown>): Partial<DesignSystem> {
+  const str = (v: unknown) => (v == null ? '' : String(v));
+  return {
+    name: str(j.name),
+    brand: str(j.brand),
+    text: str(j.text || j.guidelines),
+    colors: (j.colors as DesignSystem['colors']) || {},
+    font: str(j.font),
+    radius: str(j.radius),
+    nav: (j.nav as string[]) || [],
+    menu: (j.menu as string[]) || [],
+  };
+}
+function fromCss(name: string, txt: string): Partial<DesignSystem> {
+  const v = (n: string) => (new RegExp(`--(?:color-)?(?:${n})\\s*:\\s*([^;]+);`, 'i').exec(txt) || [])[1]?.trim() || '';
+  const rad = (/--(?:radius|border-radius|radius-md)\s*:\s*([0-9.]+)px/i.exec(txt) || [])[1];
+  return {
+    text: `Visual tokens from ${name}.`,
+    colors: {
+      primary: v('primary|brand|accent'),
+      background: v('background|bg'),
+      text: v('text|fg|foreground|ink'),
+      muted: v('muted|text-muted'),
+      line: v('border|line'),
+      surface: v('surface|card'),
+    },
+    font: ((/--(?:font|font-family|font-sans)\s*:\s*([^;]+);/i.exec(txt) || [])[1] || '').trim(),
+    radius: rad ? String(Math.round(+rad)) : '',
+  };
 }
 export async function dsPanel() {
   await openModal(close => <DsForm close={() => close()} />, true);
 }
-function DsForm({ close }: { close: () => void }) {
+/** state and actions of DsForm */
+function useDsFormState({ close }: { close: () => void }) {
   const cur = getDs();
   const [v, setV] = useState<Partial<DesignSystem>>(() => ({
     name: '',
@@ -93,6 +96,13 @@ function DsForm({ close }: { close: () => void }) {
       .split(',')
       .map(x => x.trim())
       .filter(Boolean);
+  return { cur, v, set, read, save, list };
+}
+type DsFormState = ReturnType<typeof useDsFormState>;
+
+function DsForm({ close }: { close: () => void }) {
+  const s = useDsFormState({ close });
+  const { cur, v, save } = s;
   return (
     <div>
       <h3>Design system for mockups</h3>
@@ -100,6 +110,58 @@ function DsForm({ close }: { close: () => void }) {
         The guidelines go to the AI with every mockup; the colours, font and corner radius drive the drawing in colour
         mode. Black-and-white mode stays neutral.
       </p>
+      <DsSource s={s} />
+      <DsTokens s={s} />
+      <div className="acts">
+        {cur?.name && (
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() =>
+              save(
+                { name: '', brand: '', text: '', colors: {}, font: '', radius: '', nav: [], menu: [] },
+                'Design system removed',
+              )
+            }
+          >
+            Remove
+          </button>
+        )}
+        <span className="sp" />
+        <button type="button" className="btn ghost" onClick={close}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn pri"
+          disabled={!v.name?.trim() && !v.text?.trim()}
+          onClick={() => save(v, `Design system “${v.name || 'attached'}” saved`)}
+        >
+          Save design system
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function adminDsLink() {
+  return (
+    <p>
+      <button type="button" className="btn sm" onClick={() => dsPanel()}>
+        Design system for mockups…
+      </button>{' '}
+      <span className="hint">
+        {getDs()?.name ? `Attached: ${getDs()!.name}` : 'None attached; mockups use generic patterns.'}
+      </span>
+    </p>
+  );
+}
+
+/** file import, name, brand and guidelines */
+function DsSource({ s }: { s: DsFormState }) {
+  const { v, set, read } = s;
+  return (
+    <>
       <label className="dsdrop">
         Choose a file: .json tokens, .md or .txt guidelines, .css variables
         <input type="file" accept=".json,.md,.txt,.css" onChange={e => read(e.target.files?.[0])} />
@@ -123,6 +185,15 @@ function DsForm({ close }: { close: () => void }) {
           placeholder="Components, layout rules, tone of microcopy, do and don’t"
         />
       </label>
+    </>
+  );
+}
+
+/** colours, font, radius and navigation */
+function DsTokens({ s }: { s: DsFormState }) {
+  const { v, set, list } = s;
+  return (
+    <>
       <div className="dsgrid">
         {COLS.map(([k, l]) => (
           <label key={k} className="field">
@@ -170,47 +241,6 @@ function DsForm({ close }: { close: () => void }) {
           />
         </label>
       </div>
-      <div className="acts">
-        {cur?.name && (
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() =>
-              save(
-                { name: '', brand: '', text: '', colors: {}, font: '', radius: '', nav: [], menu: [] },
-                'Design system removed',
-              )
-            }
-          >
-            Remove
-          </button>
-        )}
-        <span className="sp" />
-        <button type="button" className="btn ghost" onClick={close}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="btn pri"
-          disabled={!v.name?.trim() && !v.text?.trim()}
-          onClick={() => save(v, `Design system “${v.name || 'attached'}” saved`)}
-        >
-          Save design system
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function adminDsLink() {
-  return (
-    <p>
-      <button type="button" className="btn sm" onClick={() => dsPanel()}>
-        Design system for mockups…
-      </button>{' '}
-      <span className="hint">
-        {getDs()?.name ? `Attached: ${getDs()!.name}` : 'None attached; mockups use generic patterns.'}
-      </span>
-    </p>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import {
   CONCEPT_STATUS,
   STATUS,
@@ -17,6 +17,7 @@ import {
   type Deliverable,
   type Element,
   type Kpi,
+  type Collection,
 } from '@vantage/shared';
 import { api } from '../api';
 import { useApi } from '../useApi';
@@ -63,7 +64,8 @@ export function ConceptsView() {
   return sub ? <ConceptPage id={sub} /> : <ConceptList />;
 }
 
-function ConceptList() {
+/** state and actions of ConceptList */
+function useConceptListState() {
   const a = useApi();
   const [by, setBy] = useState<'priority' | 'status' | 'half'>('priority');
   const list = [...a.data.concepts.values()].sort((x, y) => x.priority - y.priority);
@@ -101,6 +103,13 @@ function ConceptList() {
     );
     if (r) location.hash = conceptLink(r.id);
   };
+  return { a, by, setBy, list, groups, swap, add };
+}
+type ConceptListState = ReturnType<typeof useConceptListState>;
+
+function ConceptList() {
+  const state = useConceptListState();
+  const { a, by, setBy, list, groups, add } = state;
   return (
     <section className="view">
       <header className="vrow">
@@ -128,59 +137,7 @@ function ConceptList() {
         ))}
       </div>
       {groups.map(([g, cs]) => (
-        <section key={g} className="cgroup">
-          <h2>
-            {g} <span className="hint">{cs.length}</span>
-          </h2>
-          <div className="clist">
-            {cs.map(k => {
-              const cs2 = cardsOf(k.id);
-              const i = list.indexOf(k);
-              return (
-                <article key={k.id} className="ccard">
-                  <div className="vrow">
-                    <span className={`cst s-${k.status}`}>{k.status}</span>
-                    {by === 'priority' && a.canWrite && (
-                      <span className="prio">
-                        <span className="hint">#{i + 1}</span>
-                        <button
-                          type="button"
-                          className="ib"
-                          aria-label="Higher priority"
-                          disabled={!i}
-                          onClick={() => swap(i, -1)}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="ib"
-                          aria-label="Lower priority"
-                          disabled={i === list.length - 1}
-                          onClick={() => swap(i, 1)}
-                        >
-                          ↓
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                  <h3>
-                    <a href={conceptLink(k.id)}>{k.title}</a>
-                  </h3>
-                  <p>{k.summary.pill || <span className="hint">No summary yet.</span>}</p>
-                  <p className="hint">
-                    {cs2.length} roadmap item(s)
-                    {cs2.length
-                      ? ` · ${STATUS.filter(s => cs2.some(c => c.status === s.id))
-                          .map(s => `${cs2.filter(c => c.status === s.id).length} ${s.label.toLowerCase()}`)
-                          .join(', ')}`
-                      : ''}
-                  </p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <ConceptGroup state={state} key={g} g={g} cs={cs} />
       ))}
       {!list.length && <p className="empty">No concept yet. Start with “New concept”.</p>}
     </section>
@@ -230,19 +187,6 @@ function ConceptPage({ id }: { id: string }) {
       </section>
     );
   const ro = !a.canWrite;
-  const cs = cardsOf(id);
-  const clar = toClarify(k);
-  const openQ = k.questions.filter(q => q.state === 'open').length;
-  const setStatus = (s: Concept['status']) =>
-    write(f =>
-      api.patch<Concept>(
-        'concepts',
-        id,
-        { status: s, statusBy: api.name, statusAt: new Date().toISOString() },
-        `Status → ${s}`,
-        f,
-      ),
-    );
   const pick = (t: TabK) => {
     if (edit && !confirmLeave()) return;
     setTab(t);
@@ -252,84 +196,7 @@ function ConceptPage({ id }: { id: string }) {
       <p>
         <a href="#/concepts">← Concepts</a>
       </p>
-      <header className="chead">
-        <span className="kick">Service concept</span>
-        <h1>{k.title}</h1>
-        {k.summary.pill && <p className="pill">{k.summary.pill}</p>}
-        <div className="cbadges">
-          <label className="cstsel">
-            Concept
-            <select value={k.status} disabled={ro} onChange={e => setStatus(e.target.value as Concept['status'])}>
-              {CONCEPT_STATUS.map(s => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          {k.statusBy && (
-            <span className="hint">
-              set by {k.statusBy}, {new Date(k.statusAt || '').toLocaleDateString('en-GB')}
-            </span>
-          )}
-          <a className="btn sm ghost" href={`/api/export/concepts?ids=${encodeURIComponent(k.id)}`} download>
-            Export HTML
-          </a>
-          <span className="tag">
-            Development:{' '}
-            {STATUS.filter(s => cs.some(c => c.status === s.id))
-              .map(s => `${s.label} ${cs.filter(c => c.status === s.id).length}`)
-              .join(' · ') || 'no items'}
-          </span>
-          <button
-            type="button"
-            className={`tag${clar.length ? ' warn' : ''}`}
-            onClick={() =>
-              openModal(close => (
-                <div>
-                  <h3>To clarify ({clar.length})</h3>
-                  <ul>
-                    {clar.map(x => (
-                      <li key={x}>{x}</li>
-                    ))}
-                  </ul>
-                  {!clar.length && <p>Nothing missing.</p>}
-                  <div className="acts">
-                    <button className="btn pri" onClick={() => close()}>
-                      Close
-                    </button>
-                  </div>
-                </div>
-              ))
-            }
-          >
-            To clarify: {clar.length}
-          </button>
-          <span className="tag">Open questions: {openQ}</span>
-          <span className="sp" />
-          <button
-            type="button"
-            className="btn sm ghost"
-            onClick={() => {
-              navigator.clipboard?.writeText(location.href).then(
-                () => toast('Link copied.'),
-                () => toast(location.href),
-              );
-            }}
-          >
-            Share link
-          </button>
-          <button type="button" className="btn sm ghost" onClick={() => showVersions(k)}>
-            Earlier versions
-          </button>
-          {!ro && (
-            <button type="button" className="btn sm danger" onClick={() => deleteConcept(k)}>
-              Delete
-            </button>
-          )}
-        </div>
-        {k.status === 'Accepted' && !ro && (
-          <p className="hint">Accepted concept: every change creates a new version you can restore.</p>
-        )}
-      </header>
+      <ConceptHeader k={k} ro={ro} />
       <Tabs tabs={TABS} cur={tab} onPick={pick} label="Concept parts" />
       <div className="tabp" role="tabpanel">
         {!ro && tab !== 'onepager' && !edit && (
@@ -337,14 +204,92 @@ function ConceptPage({ id }: { id: string }) {
             Edit
           </button>
         )}
-        {tab === 'summary' && (edit ? <SummaryEdit k={k} done={() => setEdit(false)} /> : <SummaryView k={k} />)}
-        {tab === 'solution' && (edit ? <SolutionEdit k={k} done={() => setEdit(false)} /> : <SolutionView k={k} />)}
-        {tab === 'schedule' && (edit ? <ScheduleEdit k={k} done={() => setEdit(false)} /> : <ScheduleView k={k} />)}
-        {tab === 'followons' && (edit ? <FollowEdit k={k} done={() => setEdit(false)} /> : <FollowView k={k} />)}
-        {tab === 'deps' && (edit ? <DepsEdit k={k} done={() => setEdit(false)} /> : <DepsView k={k} />)}
-        {tab === 'onepager' && <OnePagerPanel k={k} fallback={<OnePager k={k} />} />}
+        <TabContent k={k} tab={tab} edit={edit} done={() => setEdit(false)} />
       </div>
     </section>
+  );
+}
+
+type Part = (p: { k: Concept }) => ReactElement;
+type PartEdit = (p: { k: Concept; done: () => void }) => ReactElement;
+/** the view and the edit form of each tab */
+const PARTS: Record<Exclude<TabK, 'onepager'>, [Part, PartEdit]> = {
+  summary: [SummaryView, SummaryEdit],
+  solution: [SolutionView, SolutionEdit],
+  schedule: [ScheduleView, ScheduleEdit],
+  followons: [FollowView, FollowEdit],
+  deps: [DepsView, DepsEdit],
+};
+function TabContent({ k, tab, edit, done }: { k: Concept; tab: TabK; edit: boolean; done: () => void }) {
+  if (tab === 'onepager') return <OnePagerPanel k={k} fallback={<OnePager k={k} />} />;
+  const [View, Edit] = PARTS[tab];
+  return edit ? <Edit k={k} done={done} /> : <View k={k} />;
+}
+
+/** title, status, counts and actions of a concept */
+function ConceptHeader({ k, ro }: { k: Concept; ro: boolean }) {
+  const cs = cardsOf(k.id);
+  const clar = toClarify(k);
+  const openQ = k.questions.filter(q => q.state === 'open').length;
+  const setStatus = (s: Concept['status']) =>
+    write(f =>
+      api.patch<Concept>(
+        'concepts',
+        k.id,
+        { status: s, statusBy: api.name, statusAt: new Date().toISOString() },
+        `Status → ${s}`,
+        f,
+      ),
+    );
+  return (
+    <header className="chead">
+      <span className="kick">Service concept</span>
+      <h1>{k.title}</h1>
+      {k.summary.pill && <p className="pill">{k.summary.pill}</p>}
+      <div className="cbadges">
+        <label className="cstsel">
+          Concept
+          <select value={k.status} disabled={ro} onChange={e => setStatus(e.target.value as Concept['status'])}>
+            {CONCEPT_STATUS.map(s => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        {k.statusBy && (
+          <span className="hint">
+            set by {k.statusBy}, {new Date(k.statusAt || '').toLocaleDateString('en-GB')}
+          </span>
+        )}
+        <a className="btn sm ghost" href={`/api/export/concepts?ids=${encodeURIComponent(k.id)}`} download>
+          Export HTML
+        </a>
+        <span className="tag">
+          Development:{' '}
+          {STATUS.filter(s => cs.some(c => c.status === s.id))
+            .map(s => `${s.label} ${cs.filter(c => c.status === s.id).length}`)
+            .join(' · ') || 'no items'}
+        </span>
+        <button type="button" className={`tag${clar.length ? ' warn' : ''}`} onClick={() => showToClarify(clar)}>
+          To clarify: {clar.length}
+        </button>
+        <span className="tag">Open questions: {openQ}</span>
+        <span className="sp" />
+        <button type="button" className="btn sm ghost" onClick={copyPageLink}>
+          Share link
+        </button>
+        <button type="button" className="btn sm ghost" onClick={() => showVersions(k)}>
+          Earlier versions
+        </button>
+        {!ro && (
+          <button type="button" className="btn sm danger" onClick={() => deleteConcept(k)}>
+            Delete
+          </button>
+        )}
+      </div>
+      {k.status === 'Accepted' && !ro && (
+        <p className="hint">Accepted concept: every change creates a new version you can restore.</p>
+      )}
+    </header>
   );
 }
 /* ---------- save helper for the edit forms ---------- */
@@ -621,55 +566,7 @@ function SolutionEdit({ k, done }: { k: Concept; done: () => void }) {
                   <Text label="Name" value={e.name} onChange={t => s({ name: t })} />
                   <Text label="Description" value={e.desc} onChange={t => s({ desc: t })} />
                 </div>
-                <div className="caps">
-                  {e.caps.map((x, i) => (
-                    <span key={i} className="capr">
-                      <select
-                        value={x.cardId}
-                        onChange={ev =>
-                          s({ caps: e.caps.map((y, j) => (j === i ? { ...y, cardId: ev.target.value } : y)) })
-                        }
-                        aria-label="Capability"
-                      >
-                        {caps.map(c => (
-                          <option key={c.id} value={c.id}>
-                            {c.title}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={x.role}
-                        onChange={ev =>
-                          s({
-                            caps: e.caps.map((y, j) =>
-                              j === i ? { ...y, role: ev.target.value as typeof x.role } : y,
-                            ),
-                          })
-                        }
-                        aria-label="Role"
-                      >
-                        <option value="core">core</option>
-                        <option value="extension">extension</option>
-                        <option value="condition">precondition</option>
-                      </select>
-                      <button
-                        type="button"
-                        className="ib"
-                        aria-label="Unlink"
-                        onClick={() => s({ caps: e.caps.filter((_, j) => j !== i) })}
-                      >
-                        ✕
-                      </button>
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    className="btn sm ghost"
-                    onClick={() => caps[0] && s({ caps: [...e.caps, { cardId: caps[0].id, role: 'core' }] })}
-                  >
-                    + Link a capability
-                  </button>
-                </div>
+                <ElementCaps e={e} caps={caps} onChange={c => s({ caps: c })} />
               </>
             )}
           />
@@ -680,6 +577,54 @@ function SolutionEdit({ k, done }: { k: Concept; done: () => void }) {
     </EditForm>
   );
 }
+/** the capabilities that realise a service element, each with its role */
+function ElementCaps({ e, caps, onChange }: { e: Element; caps: Card[]; onChange: (c: Element['caps']) => void }) {
+  return (
+    <div className="caps">
+      {e.caps.map((x, i) => (
+        <span key={i} className="capr">
+          <select
+            value={x.cardId}
+            onChange={ev => onChange(e.caps.map((y, j) => (j === i ? { ...y, cardId: ev.target.value } : y)))}
+            aria-label="Capability"
+          >
+            {caps.map(c => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+          <select
+            value={x.role}
+            onChange={ev =>
+              onChange(e.caps.map((y, j) => (j === i ? { ...y, role: ev.target.value as typeof x.role } : y)))
+            }
+            aria-label="Role"
+          >
+            <option value="core">core</option>
+            <option value="extension">extension</option>
+            <option value="condition">precondition</option>
+          </select>
+          <button
+            type="button"
+            className="ib"
+            aria-label="Unlink"
+            onClick={() => onChange(e.caps.filter((_, j) => j !== i))}
+          >
+            ✕
+          </button>
+        </span>
+      ))}
+      <button
+        type="button"
+        className="btn sm ghost"
+        onClick={() => caps[0] && onChange([...e.caps, { cardId: caps[0].id, role: 'core' }])}
+      >
+        + Link a capability
+      </button>
+    </div>
+  );
+}
 const DTYPE: Record<string, string> = {
   preparation: 'preparation',
   'first-release': 'first release',
@@ -687,7 +632,8 @@ const DTYPE: Record<string, string> = {
   live: 'already live',
   conditional: 'conditional',
 };
-function ScheduleView({ k }: { k: Concept }) {
+/** state and actions of ScheduleView */
+function useScheduleViewState({ k }: { k: Concept }) {
   const a = useApi();
   const ro = !a.canWrite;
   const cs = cardsOf(k.id);
@@ -699,59 +645,16 @@ function ScheduleView({ k }: { k: Concept }) {
   const lanes = [...a.data.lanes.values()]
     .filter(l => cs.some(c => c.lanes.includes(l.id)))
     .sort((x, y) => x.order - y.order);
+  return { k, a, ro, cs, unbound, broken, qs, lanes };
+}
+type ScheduleViewState = ReturnType<typeof useScheduleViewState>;
+
+function ScheduleView({ k }: { k: Concept }) {
+  const state = useScheduleViewState({ k });
+  const { unbound, broken } = state;
   return (
     <>
-      <div className="flowd">
-        {k.deliverables.map((d, i) => {
-          const p = deliverablePeriod(a.data.cards.values(), d.id, d.plannedQ);
-          return (
-            <article key={d.id} className={`deliv t-${d.type || 'none'}`}>
-              <span className="kick">
-                {p.from ? (p.from === p.to ? qLabel(p.from) : `${qLabel(p.from)} – ${qLabel(p.to!)}`) : 'no period'}
-                {p.planned && p.from ? ' · planned' : ''}
-              </span>
-              <h4>
-                {i + 1}. {d.name}
-              </h4>
-              {d.type && <span className="tag">{DTYPE[d.type]}</span>}
-              <p>{d.content}</p>
-              <p className="hint">
-                Done when: {d.exit || <span className="missing">to clarify</span>}
-                {d.deps ? ` · depends on: ${d.deps}` : ''}
-              </p>
-              <ul className="dcaps">
-                {p.cards.map(c => (
-                  <li key={c.id}>
-                    <button type="button" className="linkish" onClick={() => openCard(c.id)}>
-                      {c.title}
-                    </button>{' '}
-                    <span className="hint">{qLabel(c.q)}</span>
-                  </li>
-                ))}
-              </ul>
-              {!ro && (
-                <div className="vrow">
-                  <button type="button" className="btn sm" onClick={() => bindCaps(k, d)}>
-                    Capabilities…
-                  </button>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={!p.cards.length}
-                    onClick={() => shiftDeliverable(k, d)}
-                  >
-                    Shift…
-                  </button>
-                  <button type="button" className="btn sm ghost" onClick={() => newCapability(k, d.id)}>
-                    + New capability
-                  </button>
-                </div>
-              )}
-            </article>
-          );
-        })}
-        {!k.deliverables.length && <p className="missing">No deliverable yet. Add them with Edit.</p>}
-      </div>
+      <ScheduleFlow state={state} />
       {(unbound.length > 0 || broken.length > 0) && (
         <div className="note">
           <b>Capabilities not bound to a deliverable</b>
@@ -774,47 +677,7 @@ function ScheduleView({ k }: { k: Concept }) {
           </ul>
         </div>
       )}
-      <P t="The concept’s capabilities on the roadmap">
-        {cs.length ? (
-          <div className="tw">
-            <table className="tbl mini">
-              <thead>
-                <tr>
-                  <th>Lane</th>
-                  {qs.map(q => (
-                    <th key={q}>{qLabel(q)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {lanes.map(l => (
-                  <tr key={l.id}>
-                    <th>{l.name}</th>
-                    {qs.map(q => (
-                      <td key={q}>
-                        {cs
-                          .filter(c => c.q === q && c.lanes[0] === l.id)
-                          .map(c => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              className={`chip s-${c.status}`}
-                              onClick={() => openCard(c.id)}
-                            >
-                              {c.title}
-                            </button>
-                          ))}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="missing">No roadmap item yet.</p>
-        )}
-      </P>
+      <ScheduleItems state={state} />
     </>
   );
 }
@@ -973,18 +836,15 @@ async function shiftDeliverable(k: Concept, d: Deliverable) {
     );
   if (await write(() => api.batch(ops), 'shifting')) toast(`Shifted ${ops.length} item(s).`);
 }
-function ShiftForm({
+/** state and actions of ShiftForm */
+function useShiftFormState({
   k,
   d,
-  p,
   moves,
-  onDone,
 }: {
   k: Concept;
   d: Deliverable;
-  p: Card[];
   moves: (n: number) => { id: string; to: string }[];
-  onDone: (v?: { n: number; reason: string; pick: string[] }) => void;
 }) {
   const [n, setN] = useState(1);
   const sh = impactOf(api.data.cards, moves(n));
@@ -1000,6 +860,25 @@ function ShiftForm({
   useEffect(() => {
     setPick(sh.filter(s => s.depth === 1 || s.kind === 'paired').map(s => s.id));
   }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { k, n, setN, sh, reason, setReason, others, pick, setPick };
+}
+type ShiftFormState = ReturnType<typeof useShiftFormState>;
+
+function ShiftForm({
+  k,
+  d,
+  p,
+  moves,
+  onDone,
+}: {
+  k: Concept;
+  d: Deliverable;
+  p: Card[];
+  moves: (n: number) => { id: string; to: string }[];
+  onDone: (v?: { n: number; reason: string; pick: string[] }) => void;
+}) {
+  const state = useShiftFormState({ k, d, moves });
+  const { n, setN, reason, setReason, pick } = state;
   return (
     <form
       onSubmit={e => {
@@ -1023,37 +902,7 @@ function ShiftForm({
         {p.map(c => `${c.title} (${qLabel(c.q)} → ${qLabel(qAdd(c.q, n))})`).join('; ')}
       </p>
       {k.status === 'Accepted' && <p className="warnline">⚠ The schedule of an accepted concept changes.</p>}
-      {sh.length > 0 && (
-        <>
-          <h4>Dependent items</h4>
-          <ul className="impact">
-            {sh.map(s => (
-              <li key={s.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={pick.includes(s.id)}
-                    onChange={e => setPick(e.target.checked ? [...pick, s.id] : pick.filter(x => x !== s.id))}
-                  />{' '}
-                  {s.title} {qLabel(s.from)} → {qLabel(s.to)} <span className="hint">— {s.reason}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {others.length > 0 && (
-        <>
-          <h4>Other deliverables whose period changes</h4>
-          <ul>
-            {others.map(o => (
-              <li key={o.x.id}>
-                {o.c.title}: {o.x.name}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <ShiftImpact state={state} />
       <label className="field">
         Reason (goes into the log)
         <textarea required rows={2} value={reason} onChange={e => setReason(e.target.value)} />
@@ -1214,7 +1063,8 @@ const LEGAL: Record<string, string> = {
   yellow: 'Yellow — in progress',
   green: 'Green — fine for this stage',
 };
-function DepsView({ k }: { k: Concept }) {
+/** state and actions of DepsView */
+function useDepsViewState({ k }: { k: Concept }) {
   const a = useApi();
   const decs = [...a.data.decisions.values()].filter(d => d.concepts.includes(k.id));
   const add = async () => {
@@ -1257,101 +1107,16 @@ function DepsView({ k }: { k: Concept }) {
         f,
       ),
     );
+  return { k, a, decs, add, toggleQ };
+}
+type DepsViewState = ReturnType<typeof useDepsViewState>;
+
+function DepsView({ k }: { k: Concept }) {
+  const state = useDepsViewState({ k });
   return (
     <>
-      <P t="Decision points">
-        <p className="hint">The same records as in the Decisions view; a change in either place shows in both.</p>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Decision</th>
-              <th>Decision maker</th>
-              <th>Needed by</th>
-              <th>Status</th>
-              <th>What it blocks</th>
-            </tr>
-          </thead>
-          <tbody>
-            {decs.map(d => {
-              const due = decisionDue(d, a.data.cards);
-              const b = decisionOpen(d) ? decisionBlocks(d, a.data.cards) : undefined;
-              return (
-                <tr key={d.id}>
-                  <td>
-                    <button type="button" className="linkish" onClick={() => openDecision(d.id)}>
-                      {d.title}
-                    </button>
-                  </td>
-                  <td>{d.maker || '—'}</td>
-                  <td>{due.q ? qLabel(due.q) : 'unscheduled'}</td>
-                  <td>{d.status}</td>
-                  <td>
-                    {b ? (
-                      <button type="button" className="linkish" onClick={() => openCard(b.id)}>
-                        {b.title}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            {!decs.length && (
-              <tr>
-                <td colSpan={5} className="hint">
-                  No decision linked.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        {a.canWrite && (
-          <button type="button" className="btn sm" onClick={add}>
-            + Decision point
-          </button>
-        )}
-      </P>
-      <P t="Open questions">
-        {k.questions.length ? (
-          <ul className="qs">
-            {k.questions.map((q, i) => (
-              <li key={q.id} className={q.state}>
-                <button
-                  type="button"
-                  className={`qst${q.state === 'answered' ? ' on' : ''}`}
-                  disabled={!a.canWrite}
-                  onClick={() => toggleQ(i)}
-                >
-                  {q.state === 'answered' ? 'Answered' : 'Open'}
-                </button>{' '}
-                <b>{q.q}</b>
-                {q.impact && <div className="hint">Impact: {q.impact}</div>}
-                {q.decision && <div>Decision: {q.decision}</div>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="missing">No question recorded.</p>
-        )}
-      </P>
-      <P t="External dependencies">
-        {k.external.length ? (
-          <ul>
-            {k.external.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="missing">None recorded.</p>
-        )}
-      </P>
-      <P t="Legal context">
-        <p>
-          <span className={`legal l-${k.legal.state || 'none'}`}>{LEGAL[k.legal.state]}</span>
-        </p>
-        <Txt v={k.legal.notes} />
-      </P>
+      <DecisionPoints state={state} />
+      <DepsDetails state={state} />
     </>
   );
 }
@@ -1415,7 +1180,8 @@ function DepsEdit({ k, done }: { k: Concept; done: () => void }) {
     </EditForm>
   );
 }
-function OnePager({ k }: { k: Concept }) {
+/** state and actions of OnePager */
+function useOnePagerState({ k }: { k: Concept }) {
   const a = useApi();
   const cs = cardsOf(k.id);
   const decs = [...a.data.decisions.values()].filter(d => d.concepts.includes(k.id) && decisionOpen(d));
@@ -1489,6 +1255,12 @@ function OnePager({ k }: { k: Concept }) {
       ),
     ],
   ];
+  return { k, a, cs, decs, boxes };
+}
+type OnePagerState = ReturnType<typeof useOnePagerState>;
+
+function OnePager({ k }: { k: Concept }) {
+  const state = useOnePagerState({ k });
   return (
     <>
       <div className="vrow">
@@ -1506,34 +1278,7 @@ function OnePager({ k }: { k: Concept }) {
           Print / PDF
         </button>
       </div>
-      <article className="onepager">
-        <header>
-          <span className="kick">
-            {k.status} · {cs.length} roadmap items
-          </span>
-          <h2>{k.title}</h2>
-          <p>{k.summary.pill}</p>
-        </header>
-        <div className="opstats">
-          {k.kpis.slice(0, 4).map((x, i) => (
-            <div key={i}>
-              <b>{x.target || '—'}</b>
-              <span>{x.name}</span>
-            </div>
-          ))}
-        </div>
-        <div className="opboxes">
-          {boxes.map(([h, b], i) => (
-            <section key={h}>
-              <h3>
-                <span>{i + 1}</span>
-                {h}
-              </h3>
-              {b}
-            </section>
-          ))}
-        </div>
-      </article>
+      <OnePagerArticle state={state} />
     </>
   );
 }
@@ -1581,13 +1326,80 @@ async function showVersions(k: Concept) {
     true,
   );
 }
+/** everything that points at a concept and has to let go of it when the concept is deleted */
+function conceptLinks(k: Concept) {
+  const cards = [...api.data.cards.values()];
+  const g = api.data.graph.get('main');
+  return {
+    cs: cards.filter(c => c.concepts.includes(k.id)),
+    ds: [...api.data.decisions.values()].filter(d => d.concepts.includes(k.id)),
+    ms: cards.filter(c => c.pair?.type === 'concept' && c.pair.id === k.id),
+    g,
+    nodes: g ? g.nodes.filter(n => n.ref?.type === 'concept' && n.ref.id === k.id) : [],
+  };
+}
+type Links = ReturnType<typeof conceptLinks>;
+
+/** one batch that detaches items, decisions, paired moments and map nodes from the concept */
+function detachOps(k: Concept, { cs, ds, ms, g, nodes }: Links, delCards: boolean) {
+  const reason = `Concept “${k.title}” deleted`;
+  const ops: { col: Collection; id: string; set: Record<string, unknown>; reason: string }[] = [
+    ...(delCards ? [] : cs).map(c => ({
+      col: 'cards' as const,
+      id: c.id,
+      set: { concepts: c.concepts.filter(x => x !== k.id) },
+      reason,
+    })),
+    ...ds.map(d => ({
+      col: 'decisions' as const,
+      id: d.id,
+      set: { concepts: d.concepts.filter(x => x !== k.id) },
+      reason,
+    })),
+    ...ms.map(m => ({ col: 'cards' as const, id: m.id, set: { pair: null }, reason })),
+  ];
+  if (g && nodes.length)
+    ops.push({
+      col: 'graph',
+      id: 'main',
+      set: {
+        nodes: g.nodes.filter(n => !nodes.includes(n)),
+        edges: g.edges.filter(e => !nodes.some(n => n.id === e.a || n.id === e.b)),
+      },
+      reason,
+    });
+  return ops;
+}
+
+/** deletes a concept after showing what it is linked to; everything goes to the trash */
 async function deleteConcept(k: Concept) {
-  const cs = [...api.data.cards.values()].filter(c => c.concepts.includes(k.id));
-  const ds = [...api.data.decisions.values()].filter(d => d.concepts.includes(k.id));
-  const ms = [...api.data.cards.values()].filter(c => c.pair?.type === 'concept' && c.pair.id === k.id);
-  const g = api.data.strategy && api.data.graph?.get('main');
-  const nodes = g ? g.nodes.filter(n => n.ref?.type === 'concept' && n.ref.id === k.id) : [];
+  const links = conceptLinks(k);
   const r = await openModal<{ delCards: boolean; reason: string }>(close => (
+    <DeleteConceptForm k={k} links={links} onDone={close} />
+  ));
+  if (!r) return;
+  const ok = await write(async () => {
+    const ops = detachOps(k, links, r.delCards);
+    if (ops.length) await api.batch(ops);
+    if (r.delCards) for (const c of links.cs) await api.remove('cards', c.id, `Concept “${k.title}” deleted`);
+    await api.remove('concepts', k.id, r.reason);
+    return true;
+  }, 'deleting');
+  if (ok) {
+    location.hash = '#/concepts';
+    toast('Moved to the trash.');
+  }
+}
+function DeleteConceptForm({
+  k,
+  links: { cs, ds, ms, nodes },
+  onDone: close,
+}: {
+  k: Concept;
+  links: Links;
+  onDone: (v?: { delCards: boolean; reason: string }) => void;
+}) {
+  return (
     <form
       onSubmit={e => {
         e.preventDefault();
@@ -1621,49 +1433,383 @@ async function deleteConcept(k: Concept) {
         <button className="btn danger">Delete</button>
       </div>
     </form>
-  ));
-  if (!r) return;
-  const ok = await write(async () => {
-    const ops = [
-      ...cs
-        .filter(() => !r.delCards)
-        .map(c => ({
-          col: 'cards' as const,
-          id: c.id,
-          set: { concepts: c.concepts.filter(x => x !== k.id) },
-          reason: `Concept “${k.title}” deleted`,
-        })),
-      ...ds.map(d => ({
-        col: 'decisions' as const,
-        id: d.id,
-        set: { concepts: d.concepts.filter(x => x !== k.id) },
-        reason: `Concept “${k.title}” deleted`,
-      })),
-      ...ms.map(m => ({
-        col: 'cards' as const,
-        id: m.id,
-        set: { pair: null },
-        reason: `Concept “${k.title}” deleted`,
-      })),
-    ];
-    if (g && nodes.length)
-      ops.push({
-        col: 'graph' as never,
-        id: 'main',
-        set: {
-          nodes: g.nodes.filter(n => !nodes.includes(n)),
-          edges: g.edges.filter(e => !nodes.some(n => n.id === e.a || n.id === e.b)),
-        } as never,
-        reason: `Concept “${k.title}” deleted`,
-      });
-    if (ops.length) await api.batch(ops);
-    if (r.delCards) for (const c of cs) await api.remove('cards', c.id, `Concept “${k.title}” deleted`);
-    await api.remove('concepts', k.id, r.reason);
-    return true;
-  }, 'deleting');
-  if (ok) {
-    location.hash = '#/concepts';
-    toast('Moved to the trash.');
-  }
+  );
 }
 export { newCapability };
+
+/** the printable one-page article */
+function OnePagerArticle({ state }: { state: OnePagerState }) {
+  const { k, cs, boxes } = state;
+  return (
+    <article className="onepager">
+      <header>
+        <span className="kick">
+          {k.status} · {cs.length} roadmap items
+        </span>
+        <h2>{k.title}</h2>
+        <p>{k.summary.pill}</p>
+      </header>
+      <div className="opstats">
+        {k.kpis.slice(0, 4).map((x, i) => (
+          <div key={i}>
+            <b>{x.target || '—'}</b>
+            <span>{x.name}</span>
+          </div>
+        ))}
+      </div>
+      <div className="opboxes">
+        {boxes.map(([h, b], i) => (
+          <section key={h}>
+            <h3>
+              <span>{i + 1}</span>
+              {h}
+            </h3>
+            {b}
+          </section>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+/** decisions linked to the concept */
+function DecisionPoints({ state }: { state: DepsViewState }) {
+  const { a, decs, add } = state;
+  return (
+    <P t="Decision points">
+      <p className="hint">The same records as in the Decisions view; a change in either place shows in both.</p>
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>Decision maker</th>
+            <th>Needed by</th>
+            <th>Status</th>
+            <th>What it blocks</th>
+          </tr>
+        </thead>
+        <tbody>
+          {decs.map(d => {
+            const due = decisionDue(d, a.data.cards);
+            const b = decisionOpen(d) ? decisionBlocks(d, a.data.cards) : undefined;
+            return (
+              <tr key={d.id}>
+                <td>
+                  <button type="button" className="linkish" onClick={() => openDecision(d.id)}>
+                    {d.title}
+                  </button>
+                </td>
+                <td>{d.maker || '—'}</td>
+                <td>{due.q ? qLabel(due.q) : 'unscheduled'}</td>
+                <td>{d.status}</td>
+                <td>
+                  {b ? (
+                    <button type="button" className="linkish" onClick={() => openCard(b.id)}>
+                      {b.title}
+                    </button>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {!decs.length && (
+            <tr>
+              <td colSpan={5} className="hint">
+                No decision linked.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {a.canWrite && (
+        <button type="button" className="btn sm" onClick={add}>
+          + Decision point
+        </button>
+      )}
+    </P>
+  );
+}
+
+/** open questions, external dependencies and legal context */
+function DepsDetails({ state }: { state: DepsViewState }) {
+  const { k, a, toggleQ } = state;
+  return (
+    <>
+      <P t="Open questions">
+        {k.questions.length ? (
+          <ul className="qs">
+            {k.questions.map((q, i) => (
+              <li key={q.id} className={q.state}>
+                <button
+                  type="button"
+                  className={`qst${q.state === 'answered' ? ' on' : ''}`}
+                  disabled={!a.canWrite}
+                  onClick={() => toggleQ(i)}
+                >
+                  {q.state === 'answered' ? 'Answered' : 'Open'}
+                </button>{' '}
+                <b>{q.q}</b>
+                {q.impact && <div className="hint">Impact: {q.impact}</div>}
+                {q.decision && <div>Decision: {q.decision}</div>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="missing">No question recorded.</p>
+        )}
+      </P>
+      <P t="External dependencies">
+        {k.external.length ? (
+          <ul>
+            {k.external.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="missing">None recorded.</p>
+        )}
+      </P>
+      <P t="Legal context">
+        <p>
+          <span className={`legal l-${k.legal.state || 'none'}`}>{LEGAL[k.legal.state]}</span>
+        </p>
+        <Txt v={k.legal.notes} />
+      </P>
+    </>
+  );
+}
+
+/** deliverables in order, with their computed periods */
+function ScheduleFlow({ state }: { state: ScheduleViewState }) {
+  const { k, a, ro } = state;
+  return (
+    <div className="flowd">
+      {k.deliverables.map((d, i) => {
+        const p = deliverablePeriod(a.data.cards.values(), d.id, d.plannedQ);
+        return (
+          <article key={d.id} className={`deliv t-${d.type || 'none'}`}>
+            <span className="kick">
+              {p.from ? (p.from === p.to ? qLabel(p.from) : `${qLabel(p.from)} – ${qLabel(p.to!)}`) : 'no period'}
+              {p.planned && p.from ? ' · planned' : ''}
+            </span>
+            <h4>
+              {i + 1}. {d.name}
+            </h4>
+            {d.type && <span className="tag">{DTYPE[d.type]}</span>}
+            <p>{d.content}</p>
+            <p className="hint">
+              Done when: {d.exit || <span className="missing">to clarify</span>}
+              {d.deps ? ` · depends on: ${d.deps}` : ''}
+            </p>
+            <ul className="dcaps">
+              {p.cards.map(c => (
+                <li key={c.id}>
+                  <button type="button" className="linkish" onClick={() => openCard(c.id)}>
+                    {c.title}
+                  </button>{' '}
+                  <span className="hint">{qLabel(c.q)}</span>
+                </li>
+              ))}
+            </ul>
+            {!ro && (
+              <div className="vrow">
+                <button type="button" className="btn sm" onClick={() => bindCaps(k, d)}>
+                  Capabilities…
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={!p.cards.length}
+                  onClick={() => shiftDeliverable(k, d)}
+                >
+                  Shift…
+                </button>
+                <button type="button" className="btn sm ghost" onClick={() => newCapability(k, d.id)}>
+                  + New capability
+                </button>
+              </div>
+            )}
+          </article>
+        );
+      })}
+      {!k.deliverables.length && <p className="missing">No deliverable yet. Add them with Edit.</p>}
+    </div>
+  );
+}
+
+/** the concept’s roadmap items */
+function ScheduleItems({ state }: { state: ScheduleViewState }) {
+  const { cs, qs, lanes } = state;
+  return (
+    <P t="The concept’s capabilities on the roadmap">
+      {cs.length ? (
+        <div className="tw">
+          <table className="tbl mini">
+            <thead>
+              <tr>
+                <th>Lane</th>
+                {qs.map(q => (
+                  <th key={q}>{qLabel(q)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {lanes.map(l => (
+                <tr key={l.id}>
+                  <th>{l.name}</th>
+                  {qs.map(q => (
+                    <td key={q}>
+                      {cs
+                        .filter(c => c.q === q && c.lanes[0] === l.id)
+                        .map(c => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className={`chip s-${c.status}`}
+                            onClick={() => openCard(c.id)}
+                          >
+                            {c.title}
+                          </button>
+                        ))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="missing">No roadmap item yet.</p>
+      )}
+    </P>
+  );
+}
+
+/** one group of concept cards */
+function ConceptGroup({ state, g, cs }: { state: ConceptListState; g: string; cs: Concept[] }) {
+  const { a, by, list, swap } = state;
+  return (
+    <section key={g} className="cgroup">
+      <h2>
+        {g} <span className="hint">{cs.length}</span>
+      </h2>
+      <div className="clist">
+        {cs.map(k => {
+          const cs2 = cardsOf(k.id);
+          const i = list.indexOf(k);
+          return (
+            <article key={k.id} className="ccard">
+              <div className="vrow">
+                <span className={`cst s-${k.status}`}>{k.status}</span>
+                {by === 'priority' && a.canWrite && (
+                  <span className="prio">
+                    <span className="hint">#{i + 1}</span>
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="Higher priority"
+                      disabled={!i}
+                      onClick={() => swap(i, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="ib"
+                      aria-label="Lower priority"
+                      disabled={i === list.length - 1}
+                      onClick={() => swap(i, 1)}
+                    >
+                      ↓
+                    </button>
+                  </span>
+                )}
+              </div>
+              <h3>
+                <a href={conceptLink(k.id)}>{k.title}</a>
+              </h3>
+              <p>{k.summary.pill || <span className="hint">No summary yet.</span>}</p>
+              <p className="hint">
+                {cs2.length} roadmap item(s)
+                {cs2.length
+                  ? ` · ${STATUS.filter(s => cs2.some(c => c.status === s.id))
+                      .map(s => `${cs2.filter(c => c.status === s.id).length} ${s.label.toLowerCase()}`)
+                      .join(', ')}`
+                  : ''}
+              </p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** items that move with the shift and other deliverables affected */
+function ShiftImpact({ state }: { state: ShiftFormState }) {
+  const { sh, others, pick, setPick } = state;
+  return (
+    <>
+      {sh.length > 0 && (
+        <>
+          <h4>Dependent items</h4>
+          <ul className="impact">
+            {sh.map(s => (
+              <li key={s.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={pick.includes(s.id)}
+                    onChange={e => setPick(e.target.checked ? [...pick, s.id] : pick.filter(x => x !== s.id))}
+                  />{' '}
+                  {s.title} {qLabel(s.from)} → {qLabel(s.to)} <span className="hint">— {s.reason}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {others.length > 0 && (
+        <>
+          <h4>Other deliverables whose period changes</h4>
+          <ul>
+            {others.map(o => (
+              <li key={o.x.id}>
+                {o.c.title}: {o.x.name}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+/** what the concept still misses, as a list */
+function showToClarify(clar: string[]) {
+  return openModal(close => (
+    <div>
+      <h3>To clarify ({clar.length})</h3>
+      <ul>
+        {clar.map(x => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+      {!clar.length && <p>Nothing missing.</p>}
+      <div className="acts">
+        <button className="btn pri" onClick={() => close()}>
+          Close
+        </button>
+      </div>
+    </div>
+  ));
+}
+
+function copyPageLink() {
+  navigator.clipboard?.writeText(location.href).then(
+    () => toast('Link copied.'),
+    () => toast(location.href),
+  );
+}

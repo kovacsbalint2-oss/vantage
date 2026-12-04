@@ -73,3 +73,27 @@ function FbForm({ onDone }: { onDone: (v?: { reasons: string[]; note: string }) 
   );
 }
 export const show = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? v.join('\n') : String(v));
+
+/** asks the person what the AI should change; resolves to the text, or undefined when cancelled */
+export function askInstruction(title: string, placeholder: string, action: string) {
+  return openModal<string>(close => (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        close(String(new FormData(e.currentTarget).get('i') || ''));
+      }}
+    >
+      <h3>{title}</h3>
+      <label className="field">
+        What should change?
+        <textarea name="i" rows={3} required autoFocus placeholder={placeholder} />
+      </label>
+      <div className="acts">
+        <button type="button" className="btn ghost" onClick={() => close()}>
+          Cancel
+        </button>
+        <button className="btn ai">{action}</button>
+      </div>
+    </form>
+  ));
+}

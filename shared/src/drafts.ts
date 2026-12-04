@@ -124,6 +124,32 @@ export function mockupRules(name: string, desc: string): MockScreen[] {
   ];
 }
 
+const opt = (cond: unknown, text: string) => (cond ? text : '');
+/** a Markdown section; lines starting with "## " become sub-headings */
+const mdList = (t: string, xs: string[], bullet = '- ') =>
+  xs.length
+    ? `\n## ${t}\n${xs.map(x => (/^##\s/.test(x) ? `\n### ${x.replace(/^##\s*/, '')}` : `${bullet}${x}`)).join('\n')}\n`
+    : '';
+
+function whyLine(c: Card, strategy: Strategy | undefined) {
+  const g = strategy?.goals.find(x => x.id === c.goal);
+  if (g)
+    return `Serves strategic goal ${g.id} “${g.title}”: ${g.outcome} (measure: ${g.measure}${opt(g.target, `, target ${g.target}`)}).`;
+  return c.exception ? `Off strategy by decision: ${c.exception.reason}` : 'Not linked to a strategic goal.';
+}
+const prereqLines = (c: Card, cards: Card[]) =>
+  c.prereqs
+    .map(id => cards.find(x => x.id === id))
+    .filter((x): x is Card => !!x)
+    .map(x => `${x.title} (${qLabel(x.q)}, ${x.status})`);
+const externalLines = (c: Card, cards: Card[], exts: ExtDep[]) =>
+  exts
+    .filter(x => extItems(x, cards).some(y => y.id === c.id))
+    .map(
+      x =>
+        `${x.org}: ${x.name}${opt(x.due, ` — expected ${isQ(x.due) ? qLabel(x.due) : x.due}`)}${opt(x.exposure, ` — exposure ${x.exposure}`)}`,
+    );
+
 /** a self-contained Markdown brief for a coding agent: why, scope, acceptance checklist, dependencies and the guardrails */
 export function agentSpec(
   c: Card,
@@ -132,49 +158,32 @@ export function agentSpec(
   exts: ExtDep[],
   conceptTitle = '',
 ): string {
-  const g = strategy?.goals.find(x => x.id === c.goal);
-  const L = (t: string, xs: string[]) =>
-    xs.length
-      ? `\n## ${t}\n${xs.map(x => (/^##\s/.test(x) ? `\n### ${x.replace(/^##\s*/, '')}` : `- ${x}`)).join('\n')}\n`
-      : '';
-  const pre = c.prereqs
-    .map(id => cards.find(x => x.id === id))
-    .filter((x): x is Card => !!x)
-    .map(x => `${x.title} (${qLabel(x.q)}, ${x.status})`);
-  const ext = exts
-    .filter(x => extItems(x, cards).some(y => y.id === c.id))
-    .map(
-      x =>
-        `${x.org}: ${x.name}${x.due ? ` — expected ${isQ(x.due) ? qLabel(x.due) : x.due}` : ''}${x.exposure ? ` — exposure ${x.exposure}` : ''}`,
-    );
+  const ac = c.spec.ac.length
+    ? mdList('Acceptance criteria', c.spec.ac, '- [ ] ')
+    : '\n## Acceptance criteria\n- [ ] [to clarify]\n';
+  const parts = [
+    `# ${c.title}`,
+    '',
+    `Planned: ${qLabel(c.q)} · status: ${c.status}${opt(conceptTitle, ` · concept: ${conceptTitle}`)}`,
+    '',
+    `## Why this exists`,
+    whyLine(c, strategy),
+    opt(c.spec.goal, `\nGoal: ${c.spec.goal}`),
+    opt(c.spec.why, `\n${c.spec.why}`),
+    opt(c.spec.who, `\nFor: ${c.spec.who}`),
+    mdList('Scope', c.spec.scope),
+    mdList('Out of scope / to clarify', c.spec.out),
+    ac,
+    mdList('Success criteria', c.spec.success),
+    mdList('Depends on', prereqLines(c, cards)),
+    mdList('External dependencies', externalLines(c, cards, exts)),
+    opt(c.legal.state, `\n## Legal readiness\n${c.legal.state}${opt(c.legal.tasks, ` — ${c.legal.tasks}`)}\n`),
+    mdList('Principles to respect', strategy?.principles || []),
+    mdList('Not our goals — do not build', strategy?.nonGoals || []),
+    opt(c.ai?.length, `\n> Note: ${c.ai?.length} field(s) were drafted by AI and are not reviewed yet.\n`),
+  ];
   return (
-    [
-      `# ${c.title}`,
-      '',
-      `Planned: ${qLabel(c.q)} · status: ${c.status}${conceptTitle ? ` · concept: ${conceptTitle}` : ''}`,
-      '',
-      `## Why this exists`,
-      g
-        ? `Serves strategic goal ${g.id} “${g.title}”: ${g.outcome} (measure: ${g.measure}${g.target ? `, target ${g.target}` : ''}).`
-        : c.exception
-          ? `Off strategy by decision: ${c.exception.reason}`
-          : 'Not linked to a strategic goal.',
-      c.spec.goal ? `\nGoal: ${c.spec.goal}` : '',
-      c.spec.why ? `\n${c.spec.why}` : '',
-      c.spec.who ? `\nFor: ${c.spec.who}` : '',
-      L('Scope', c.spec.scope),
-      L('Out of scope / to clarify', c.spec.out),
-      c.spec.ac.length
-        ? `\n## Acceptance criteria\n${c.spec.ac.map(x => (/^##\s/.test(x) ? `\n### ${x.replace(/^##\s*/, '')}` : `- [ ] ${x}`)).join('\n')}\n`
-        : '\n## Acceptance criteria\n- [ ] [to clarify]\n',
-      L('Success criteria', c.spec.success),
-      L('Depends on', pre),
-      L('External dependencies', ext),
-      c.legal.state ? `\n## Legal readiness\n${c.legal.state}${c.legal.tasks ? ` — ${c.legal.tasks}` : ''}\n` : '',
-      L('Principles to respect', strategy?.principles || []),
-      L('Not our goals — do not build', strategy?.nonGoals || []),
-      (c.ai || []).length ? `\n> Note: ${c.ai!.length} field(s) were drafted by AI and are not reviewed yet.\n` : '',
-    ]
+    parts
       .filter(x => x !== '')
       .join('\n')
       .replace(/\n{3,}/g, '\n\n')
@@ -182,7 +191,6 @@ export function agentSpec(
   );
 }
 
-/** static HTML of a mockup (no script), for exports; colours come from the design system in colour mode */
 export const MOCK_CSS = `.mk{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 24px}.mkscr{position:relative;margin:0 0 22px;background:var(--mk-bg);color:var(--mk-fg);border:2px solid #111;display:flex;flex-direction:column;font-size:12px}
 .mk-mobile .mkscr{width:200px;min-height:380px;border-radius:22px;padding:22px 12px 10px}.mk-web .mkscr{width:min(420px,100%);min-height:260px}.mkbody{display:flex;flex-direction:column;gap:8px;flex:1}.mk-web .mkbody{padding:12px}
 .mkscr h5{margin:0;font-size:15px}.mkscr p{margin:0}.mkbtn{display:block;text-align:center;background:var(--mk-pri);color:var(--mk-bg);padding:8px;border-radius:var(--mk-rad);font-weight:700}.mkin{display:block;border:1px solid var(--mk-line);padding:7px;border-radius:var(--mk-rad);color:var(--mk-mut)}
@@ -192,47 +200,35 @@ export const MOCK_CSS = `.mk{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 
 .mkstamp{position:absolute;top:6px;right:10px;font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--mk-mut)}.mkscr figcaption{position:absolute;bottom:-20px;left:0;font-size:11px;color:#666}`;
 const h = (s: unknown) =>
   String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-export function mockupHtml(
-  m: Pick<Mockup, 'screens' | 'platform' | 'color'>,
-  ds?: Pick<DesignSystem, 'colors' | 'radius' | 'font' | 'nav' | 'menu'>,
-): string {
-  const c = m.color && ds ? ds.colors : {};
-  const safe = (v: string | undefined, d: string) => (v && /^[#a-z0-9(),.%\s-]{1,40}$/i.test(v) ? v : d);
-  const style = `--mk-pri:${safe(c.primary, '#111')};--mk-bg:${safe(c.background, '#fff')};--mk-fg:${safe(c.text, '#111')};--mk-mut:${safe(c.muted, '#666')};--mk-line:${safe(c.line, '#bbb')};--mk-surf:${safe(c.surface, '#f3f3f3')};--mk-rad:${m.color && /^\d{1,2}$/.test(ds?.radius || '') ? ds!.radius : 4}px${m.color && ds?.font && /^[\w\s,"'-]{1,80}$/.test(ds.font) ? `;font-family:${h(ds.font)}` : ''}`;
-  const nav = (m.platform === 'mobile' ? ds?.nav : ds?.menu) || [];
-  const blk = (b: MockBlock) => {
-    switch (b.t) {
-      case 'title':
-        return `<h5>${h(b.text)}</h5>`;
-      case 'button':
-        return `<span class="mkbtn">${h(b.text || 'Continue')}</span>`;
-      case 'input':
-        return `<span class="mkin">${h(b.text || 'Field')}</span>`;
-      case 'list':
-        return `<ul class="mklist">${(b.items || []).map(x => `<li>${h(x)}</li>`).join('')}</ul>`;
-      case 'card':
-        return `<div class="mkcard"><b>${h(b.text)}</b>${(b.items || []).map(x => `<div>${h(x)}</div>`).join('')}</div>`;
-      case 'tabs':
-        return `<div class="mktabs">${(b.items || []).map((x, i) => `<span${i ? '' : ' class="on"'}>${h(x)}</span>`).join('')}</div>`;
-      case 'notice':
-        return `<p class="mknote">${h(b.text)}</p>`;
-      case 'image':
-        return '<div class="mkimg"></div>';
-      default:
-        return `<p>${h(b.text)}</p>`;
-    }
-  };
-  return `<div class="mk mk-${m.platform === 'web' ? 'web' : 'mobile'}" style="${style}">${m.screens
-    .map(
-      (s, i) =>
-        `<figure class="mkscr"><span class="mkstamp">MOCKUP</span>${m.platform === 'web' ? `<div class="mkmenu">${(nav.length ? nav : ['Home', 'Help']).map(n => `<span>${h(n)}</span>`).join('')}</div>` : ''}<div class="mkbody">${s.blocks.map(blk).join('')}</div>${
-          m.platform === 'mobile' && nav.length
-            ? `<div class="mknav">${nav
-                .slice(0, 5)
-                .map(n => `<span>${h(n)}</span>`)
-                .join('')}</div>`
-            : ''
-        }<figcaption>${i + 1}. ${h(s.title)}</figcaption></figure>`,
-    )
-    .join('')}</div>`;
+type DsTokens = Pick<DesignSystem, 'colors' | 'radius' | 'font' | 'nav' | 'menu'>;
+const safeToken = (v: string | undefined, d: string) => (v && /^[#a-z0-9(),.%\s-]{1,40}$/i.test(v) ? v : d);
+/** CSS variables of a mockup; only token values that cannot break out of the style attribute are used */
+function mockStyle(ds: DsTokens | undefined) {
+  const c = ds?.colors || {};
+  const radius = /^\d{1,2}$/.test(ds?.radius || '') ? ds!.radius : 4;
+  const font = ds?.font && /^[\w\s,"'-]{1,80}$/.test(ds.font) ? `;font-family:${h(ds.font)}` : '';
+  return `--mk-pri:${safeToken(c.primary, '#111')};--mk-bg:${safeToken(c.background, '#fff')};--mk-fg:${safeToken(c.text, '#111')};--mk-mut:${safeToken(c.muted, '#666')};--mk-line:${safeToken(c.line, '#bbb')};--mk-surf:${safeToken(c.surface, '#f3f3f3')};--mk-rad:${radius}px${font}`;
+}
+const items = (b: MockBlock, f: (x: string, i: number) => string) => (b.items || []).map(f).join('');
+const BLOCKS: Record<MockBlock['t'], (b: MockBlock) => string> = {
+  title: b => `<h5>${h(b.text)}</h5>`,
+  text: b => `<p>${h(b.text)}</p>`,
+  button: b => `<span class="mkbtn">${h(b.text || 'Continue')}</span>`,
+  input: b => `<span class="mkin">${h(b.text || 'Field')}</span>`,
+  list: b => `<ul class="mklist">${items(b, x => `<li>${h(x)}</li>`)}</ul>`,
+  card: b => `<div class="mkcard"><b>${h(b.text)}</b>${items(b, x => `<div>${h(x)}</div>`)}</div>`,
+  tabs: b => `<div class="mktabs">${items(b, (x, i) => `<span${i ? '' : ' class="on"'}>${h(x)}</span>`)}</div>`,
+  notice: b => `<p class="mknote">${h(b.text)}</p>`,
+  image: () => '<div class="mkimg"></div>',
+};
+const navBar = (cls: string, names: string[]) =>
+  `<div class="${cls}">${names.map(n => `<span>${h(n)}</span>`).join('')}</div>`;
+
+/** static HTML of a mockup (no script), for exports; colours come from the design system in colour mode */
+export function mockupHtml(m: Pick<Mockup, 'screens' | 'platform' | 'color'>, ds?: DsTokens): string {
+  const web = m.platform === 'web';
+  const nav = (web ? ds?.menu : ds?.nav) || [];
+  const screen = (s: MockScreen, i: number) =>
+    `<figure class="mkscr"><span class="mkstamp">MOCKUP</span>${web ? navBar('mkmenu', nav.length ? nav : ['Home', 'Help']) : ''}<div class="mkbody">${s.blocks.map(b => (BLOCKS[b.t] || BLOCKS.text)(b)).join('')}</div>${!web && nav.length ? navBar('mknav', nav.slice(0, 5)) : ''}<figcaption>${i + 1}. ${h(s.title)}</figcaption></figure>`;
+  return `<div class="mk mk-${web ? 'web' : 'mobile'}" style="${mockStyle(m.color ? ds : undefined)}">${m.screens.map(screen).join('')}</div>`;
 }

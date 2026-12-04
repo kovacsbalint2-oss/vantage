@@ -20,6 +20,12 @@ export function StrategyView() {
       </section>
     );
   if (edit) return <StrategyEdit s={s} done={() => setEdit(false)} />;
+  return <StrategyMap s={s} onEdit={() => setEdit(true)} />;
+}
+
+/** state and actions of StrategyMap */
+function useStrategyMapState({ s }: { s: Strategy }) {
+  const a = useApi();
   const caps = [...a.data.cards.values()].filter(c => c.kind !== 'moment');
   const moments = [...a.data.cards.values()].filter(c => c.kind === 'moment');
   const qs = (() => {
@@ -81,13 +87,21 @@ export function StrategyView() {
       ))}
     </div>
   );
+  return { s, a, caps, moments, qs, on, off, now, Row };
+}
+type StrategyMapState = ReturnType<typeof useStrategyMapState>;
+
+/** the strategy map: vision, goals with their items, principles and non-goals */
+function StrategyMap({ s, onEdit }: { s: Strategy; onEdit: () => void }) {
+  const state = useStrategyMapState({ s });
+  const { a, moments, on, off } = state;
   return (
     <section className="view strat">
       <div className="vrow">
         <span className="kick">Strategy</span>
         <span className="sp" />
         {a.canWrite && (
-          <button type="button" className="btn sm" onClick={() => setEdit(true)}>
+          <button type="button" className="btn sm" onClick={onEdit}>
             Edit strategy
           </button>
         )}
@@ -107,80 +121,8 @@ export function StrategyView() {
           <b>{off.length}</b> off strategy
         </span>
       </div>
-      <div className="smwrap">
-        <div className="smrow head" style={{ gridTemplateColumns: `260px repeat(${qs.length}, minmax(140px,1fr))` }}>
-          <div className="smg kick">Goal → delivery</div>
-          {qs.map(q => (
-            <div key={q} className={`smq${q === now ? ' now' : ''}`}>
-              {qLabel(q)}
-            </div>
-          ))}
-        </div>
-        {s.goals.map(g => {
-          const cs = caps.filter(c => c.goal === g.id);
-          const done = cs.filter(c => c.status === 'done').length;
-          return (
-            <Row
-              key={g.id}
-              cs={cs}
-              title={
-                <>
-                  <span className="gnum">{g.id}</span>
-                  <b>{g.title}</b>
-                </>
-              }
-              sub={
-                <>
-                  <p className="hint">{g.outcome}</p>
-                  <p className="hint">
-                    <b>Measure</b> {g.measure}
-                    {g.target ? ` · target ${g.target}` : ''}
-                    {g.by ? ` by ${g.by}` : ''}
-                  </p>
-                  <div className="bar" role="img" aria-label={`${done} of ${cs.length} done`}>
-                    <span style={{ width: `${cs.length ? (100 * done) / cs.length : 0}%` }} />
-                  </div>
-                  <p className="hint">
-                    {cs.length} items · {done} done
-                  </p>
-                  <DeriveBtn g={g} />
-                </>
-              }
-            />
-          );
-        })}
-        {off.length > 0 && (
-          <Row
-            off
-            cs={off}
-            title={<b>Off strategy</b>}
-            sub={
-              <p className="hint">
-                Link each to a goal, or keep it as a conscious exception. {off.filter(c => c.exception).length} of{' '}
-                {off.length} kept by decision.
-              </p>
-            }
-          />
-        )}
-      </div>
-      <div className="grid2">
-        <div>
-          <h3>Principles</h3>
-          <ul>
-            {s.principles.map(p => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h3>Not our goals</h3>
-          <ul>
-            {s.nonGoals.map(p => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      <GoalMatrix state={state} />
+      <Principles state={state} />
       <p className="hint legend">
         <span className="smchip s-done">done</span> <span className="smchip s-dev">in development</span>{' '}
         <span className="smchip s-backlog">planned</span> <span className="smchip s-blocked">blocked</span>{' '}
@@ -255,5 +197,93 @@ function StrategyEdit({ s, done }: { s: Strategy; done: () => void }) {
         </button>
       </div>
     </section>
+  );
+}
+
+/** goals by quarter with their roadmap items */
+function GoalMatrix({ state }: { state: StrategyMapState }) {
+  const { s, caps, qs, off, now, Row } = state;
+  return (
+    <div className="smwrap">
+      <div className="smrow head" style={{ gridTemplateColumns: `260px repeat(${qs.length}, minmax(140px,1fr))` }}>
+        <div className="smg kick">Goal → delivery</div>
+        {qs.map(q => (
+          <div key={q} className={`smq${q === now ? ' now' : ''}`}>
+            {qLabel(q)}
+          </div>
+        ))}
+      </div>
+      {s.goals.map(g => {
+        const cs = caps.filter(c => c.goal === g.id);
+        const done = cs.filter(c => c.status === 'done').length;
+        return (
+          <Row
+            key={g.id}
+            cs={cs}
+            title={
+              <>
+                <span className="gnum">{g.id}</span>
+                <b>{g.title}</b>
+              </>
+            }
+            sub={
+              <>
+                <p className="hint">{g.outcome}</p>
+                <p className="hint">
+                  <b>Measure</b> {g.measure}
+                  {g.target ? ` · target ${g.target}` : ''}
+                  {g.by ? ` by ${g.by}` : ''}
+                </p>
+                <div className="bar" role="img" aria-label={`${done} of ${cs.length} done`}>
+                  <span style={{ width: `${cs.length ? (100 * done) / cs.length : 0}%` }} />
+                </div>
+                <p className="hint">
+                  {cs.length} items · {done} done
+                </p>
+                <DeriveBtn g={g} />
+              </>
+            }
+          />
+        );
+      })}
+      {off.length > 0 && (
+        <Row
+          off
+          cs={off}
+          title={<b>Off strategy</b>}
+          sub={
+            <p className="hint">
+              Link each to a goal, or keep it as a conscious exception. {off.filter(c => c.exception).length} of{' '}
+              {off.length} kept by decision.
+            </p>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** principles and non-goals */
+function Principles({ state }: { state: StrategyMapState }) {
+  const { s } = state;
+  return (
+    <div className="grid2">
+      <div>
+        <h3>Principles</h3>
+        <ul>
+          {s.principles.map(p => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h3>Not our goals</h3>
+        <ul>
+          {s.nonGoals.map(p => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }

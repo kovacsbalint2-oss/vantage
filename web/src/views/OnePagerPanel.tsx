@@ -11,7 +11,8 @@ const opBoxes = () => {
   const t = api.data.settings.get('onepager') as unknown as OnePagerTemplate | undefined;
   return t?.boxes?.length === 6 ? t.boxes : OP_BOXES;
 };
-export function OnePagerPanel({ k, fallback }: { k: Concept; fallback: ReactNode }) {
+/** state and actions of OnePagerPanel */
+function useOnePagerPanelState({ k, fallback }: { k: Concept; fallback: ReactNode }) {
   useApi();
   const ro = !api.canWrite;
   const op = k.onepager;
@@ -68,48 +69,106 @@ export function OnePagerPanel({ k, fallback }: { k: Concept; fallback: ReactNode
     )
       aiFeedback('one_pager', k.title);
   };
+  return { fallback, ro, op, gen, accept, discard };
+}
+type OnePagerPanelState = ReturnType<typeof useOnePagerPanelState>;
+
+export function OnePagerPanel({ k, fallback }: { k: Concept; fallback: ReactNode }) {
+  const s = useOnePagerPanelState({ k, fallback });
   return (
     <>
-      <div className="opbar">
-        {!ro && (
-          <>
-            <button type="button" className="btn sm" onClick={() => gen(false)}>
-              {op ? 'Redraft' : 'Draft'} from the concept
-            </button>
-            {aiReady() && (
-              <button type="button" className="btn sm ai" onClick={() => gen(true)}>
-                ✦ Generate with AI
-              </button>
-            )}
-            <button type="button" className="btn sm ghost" onClick={opTemplate}>
-              Box titles
-            </button>
-          </>
-        )}
-        <span className="sp" />
-        {op?.ai && <span className="prov">AI-generated</span>}
-        {op?.ai && !ro && (
-          <button type="button" className="btn sm" onClick={accept}>
-            ✓ Reviewed, OK
-          </button>
-        )}
-        {op && !ro && (
-          <button type="button" className="btn sm ghost" onClick={discard}>
-            Discard
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn sm"
-          onClick={() => {
-            document.body.classList.add('print-op');
-            window.print();
-            setTimeout(() => document.body.classList.remove('print-op'), 500);
-          }}
-        >
-          Print / PDF
+      <OnePagerBar s={s} />
+      <OnePagerBody s={s} />
+    </>
+  );
+}
+async function opTemplate() {
+  const cur = api.data.settings.get('onepager');
+  const b = await openModal<string[]>(close => (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        close([0, 1, 2, 3, 4, 5].map(i => String(f.get(`b${i}`) || '').trim() || `Box ${i + 1}`));
+      }}
+    >
+      <h3>One-pager boxes</h3>
+      <p className="hint">The six box titles every drafted one-pager uses, for the whole workspace.</p>
+      {opBoxes().map((x, i) => (
+        <label key={i} className="field">
+          Box {i + 1}
+          <input name={`b${i}`} defaultValue={x} />
+        </label>
+      ))}
+      <div className="acts">
+        <button type="button" className="btn ghost" onClick={() => close()}>
+          Cancel
         </button>
+        <button className="btn pri">Save</button>
       </div>
+    </form>
+  ));
+  if (!b) return;
+  await upsert<OnePagerTemplate>(
+    'settings',
+    'onepager',
+    { boxes: b },
+    cur ? 'One-pager box titles changed' : 'One-pager box titles set',
+  );
+}
+
+/** draft, AI, box titles, review and print */
+function OnePagerBar({ s }: { s: OnePagerPanelState }) {
+  const { ro, op, gen, accept, discard } = s;
+  return (
+    <div className="opbar">
+      {!ro && (
+        <>
+          <button type="button" className="btn sm" onClick={() => gen(false)}>
+            {op ? 'Redraft' : 'Draft'} from the concept
+          </button>
+          {aiReady() && (
+            <button type="button" className="btn sm ai" onClick={() => gen(true)}>
+              ✦ Generate with AI
+            </button>
+          )}
+          <button type="button" className="btn sm ghost" onClick={opTemplate}>
+            Box titles
+          </button>
+        </>
+      )}
+      <span className="sp" />
+      {op?.ai && <span className="prov">AI-generated</span>}
+      {op?.ai && !ro && (
+        <button type="button" className="btn sm" onClick={accept}>
+          ✓ Reviewed, OK
+        </button>
+      )}
+      {op && !ro && (
+        <button type="button" className="btn sm ghost" onClick={discard}>
+          Discard
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn sm"
+        onClick={() => {
+          document.body.classList.add('print-op');
+          window.print();
+          setTimeout(() => document.body.classList.remove('print-op'), 500);
+        }}
+      >
+        Print / PDF
+      </button>
+    </div>
+  );
+}
+
+/** the stored one-pager, or the live view */
+function OnePagerBody({ s }: { s: OnePagerPanelState }) {
+  const { fallback, op } = s;
+  return (
+    <>
       {op ? (
         <article className="onepager">
           <header>
@@ -150,39 +209,5 @@ export function OnePagerPanel({ k, fallback }: { k: Concept; fallback: ReactNode
         </>
       )}
     </>
-  );
-}
-async function opTemplate() {
-  const cur = api.data.settings.get('onepager');
-  const b = await openModal<string[]>(close => (
-    <form
-      onSubmit={e => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        close([0, 1, 2, 3, 4, 5].map(i => String(f.get(`b${i}`) || '').trim() || `Box ${i + 1}`));
-      }}
-    >
-      <h3>One-pager boxes</h3>
-      <p className="hint">The six box titles every drafted one-pager uses, for the whole workspace.</p>
-      {opBoxes().map((x, i) => (
-        <label key={i} className="field">
-          Box {i + 1}
-          <input name={`b${i}`} defaultValue={x} />
-        </label>
-      ))}
-      <div className="acts">
-        <button type="button" className="btn ghost" onClick={() => close()}>
-          Cancel
-        </button>
-        <button className="btn pri">Save</button>
-      </div>
-    </form>
-  ));
-  if (!b) return;
-  await upsert<OnePagerTemplate>(
-    'settings',
-    'onepager',
-    { boxes: b },
-    cur ? 'One-pager box titles changed' : 'One-pager box titles set',
   );
 }

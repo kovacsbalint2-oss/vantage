@@ -1,5 +1,12 @@
 import { nowIso } from '../lib/data';
-import { cleanScreens, mockupRules, type Concept, type MockScreen, type Mockup } from '@vantage/shared';
+import {
+  cleanScreens,
+  mockupRules,
+  type Concept,
+  type DesignSystem,
+  type MockScreen,
+  type Mockup,
+} from '@vantage/shared';
 import { api } from '../api';
 import { aiFeedback, aiReady, runAi } from '../aiui';
 import { openModal, toast, write } from '../ui';
@@ -7,19 +14,23 @@ import { rid } from '../components/kit';
 import { dsPanel, getDs } from './DesignSystem';
 
 /** Mockups for concept service elements: drawn from a block list (AI or rule-based), reviewed, versioned by note. */
-export function MockView({ m }: { m: Pick<Mockup, 'screens' | 'platform' | 'color'> }) {
-  const ds = getDs();
-  const c = m.color && ds ? ds.colors : {};
-  const style = {
+/** CSS variables for a mockup: neutral, or the design system's tokens in colour mode */
+function mockStyle(ds: DesignSystem | undefined): React.CSSProperties {
+  const c = ds?.colors || {};
+  return {
     '--mk-pri': c.primary || '#111',
     '--mk-bg': c.background || '#fff',
     '--mk-fg': c.text || '#111',
     '--mk-mut': c.muted || '#666',
     '--mk-line': c.line || '#bbb',
     '--mk-surf': c.surface || '#f3f3f3',
-    '--mk-rad': `${m.color && ds?.radius ? ds.radius : 4}px`,
-    fontFamily: m.color && ds?.font ? ds.font : undefined,
+    '--mk-rad': `${ds?.radius || 4}px`,
+    fontFamily: ds?.font || undefined,
   } as React.CSSProperties;
+}
+export function MockView({ m }: { m: Pick<Mockup, 'screens' | 'platform' | 'color'> }) {
+  const ds = getDs();
+  const style = mockStyle(m.color ? ds : undefined);
   const nav = m.platform === 'mobile' ? ds?.nav || [] : ds?.menu || [];
   return (
     <div className={`mk mk-${m.platform}`} style={style}>

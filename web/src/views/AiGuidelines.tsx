@@ -29,7 +29,8 @@ export function SkillsView() {
     </section>
   );
 }
-function SkillCard({ k, admin }: { k: Skill; admin: boolean }) {
+/** state and actions of SkillCard */
+function useSkillCardState({ k, admin }: { k: Skill; admin: boolean }) {
   const [t, setT] = useState(k.text);
   const [ex, setEx] = useState(k.examples.join('\n'));
   useEffect(() => {
@@ -63,6 +64,13 @@ function SkillCard({ k, admin }: { k: Skill; admin: boolean }) {
     )
       toast('Guideline updated. The previous version is in the log.');
   };
+  return { k, admin, t, setT, ex, setEx, open, changed, improve };
+}
+type SkillCardState = ReturnType<typeof useSkillCardState>;
+
+function SkillCard({ k, admin }: { k: Skill; admin: boolean }) {
+  const s = useSkillCardState({ k, admin });
+  const { t, setT, ex, setEx, changed } = s;
   return (
     <article className="skill">
       <h2>{k.title}</h2>
@@ -95,37 +103,7 @@ function SkillCard({ k, admin }: { k: Skill; admin: boolean }) {
           </button>
         </div>
       )}
-      <div className="fbbox">
-        <div className="fbhead">
-          <span className="kick">Feedback</span>
-          <b>{open.length}</b>
-          <span className="hint">open · {k.feedback.length - open.length} folded in</span>
-          {admin && open.length > 0 && a_ai() && (
-            <button type="button" className="btn sm ai" onClick={improve}>
-              ✦ Improve from feedback
-            </button>
-          )}
-        </div>
-        {k.feedback.length ? (
-          <ul>
-            {k.feedback
-              .slice(-6)
-              .reverse()
-              .map((f, i) => (
-                <li key={i} className={f.applied ? 'applied' : ''}>
-                  <b>{f.reasons.join(', ') || 'Note'}</b>
-                  {f.note ? ` — ${f.note}` : ''}{' '}
-                  <span className="hint">
-                    {f.at.slice(0, 10)} · {f.by}
-                    {f.applied ? ' · folded in' : ''}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        ) : (
-          <p className="hint">No feedback yet.</p>
-        )}
-      </div>
+      <FeedbackBox s={s} />
     </article>
   );
 }
@@ -168,6 +146,44 @@ function ImproveForm({
           Apply to the guideline
         </button>
       </div>
+    </div>
+  );
+}
+
+/** open feedback and the improve button */
+function FeedbackBox({ s }: { s: SkillCardState }) {
+  const { k, admin, open, improve } = s;
+  return (
+    <div className="fbbox">
+      <div className="fbhead">
+        <span className="kick">Feedback</span>
+        <b>{open.length}</b>
+        <span className="hint">open · {k.feedback.length - open.length} folded in</span>
+        {admin && open.length > 0 && a_ai() && (
+          <button type="button" className="btn sm ai" onClick={improve}>
+            ✦ Improve from feedback
+          </button>
+        )}
+      </div>
+      {k.feedback.length ? (
+        <ul>
+          {k.feedback
+            .slice(-6)
+            .reverse()
+            .map((f, i) => (
+              <li key={i} className={f.applied ? 'applied' : ''}>
+                <b>{f.reasons.join(', ') || 'Note'}</b>
+                {f.note ? ` — ${f.note}` : ''}{' '}
+                <span className="hint">
+                  {f.at.slice(0, 10)} · {f.by}
+                  {f.applied ? ' · folded in' : ''}
+                </span>
+              </li>
+            ))}
+        </ul>
+      ) : (
+        <p className="hint">No feedback yet.</p>
+      )}
     </div>
   );
 }

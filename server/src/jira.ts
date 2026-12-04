@@ -93,47 +93,57 @@ async function linkPrereqs(c: JiraCfg, store: Store, card: Card, by: string) {
   }
   return n;
 }
+type JiraLink = NonNullable<Card['jira']>;
+type TitleSync = { agreed?: string; conflict?: JiraLink['conflict']; set: Partial<Card>; why: string[] };
+
+/** three-way title merge: a change on one side wins, a change on both sides becomes (or stays) a conflict */
+async function syncTitle(c: JiraCfg, card: Card, remote: string): Promise<TitleSync & { action: string }> {
+  const link = card.jira!;
+  const t = syncField(link.base?.title, card.title, remote);
+  if (t.action === 'push') {
+    await jira(c, 'PUT', `issue/${link.key}`, { fields: { summary: card.title } });
+    return { action: t.action, agreed: card.title, set: {}, why: ['title sent to Jira'] };
+  }
+  if (t.action === 'take')
+    return { action: t.action, agreed: t.value, set: { title: t.value }, why: ['title from Jira'] };
+  if (t.action === 'none') return { action: t.action, agreed: card.title, set: {}, why: [] };
+  const old = link.conflict;
+  const same = old && old.vantage === card.title && old.jira === remote;
+  return {
+    action: t.action,
+    agreed: link.base?.title,
+    conflict: same ? old : { vantage: card.title, jira: remote, at: nowIso() },
+    set: {},
+    why: same ? [] : ['title changed on both sides — a person decides'],
+  };
+}
+
+/** status: Jira leads; a change there since the last sync moves the item (blocked items stay blocked until someone unblocks them) */
+function syncStatus(card: Card, cat: string, name: string): { status?: Card['status']; why?: string } {
+  const st = STATUS_OF[cat];
+  if (!st || cat === card.jira!.base?.cat || st === card.status || card.status === 'blocked') return {};
+  return { status: st, why: `status ${name}` };
+}
+
 async function syncOne(c: JiraCfg, store: Store, id: string, by: string): Promise<'none' | 'changed' | 'conflict'> {
   const card = store.need('cards', id);
-  const key = card.jira!.key;
-  const i = await jira<Issue>(c, 'GET', `issue/${key}?fields=summary,status`);
+  const link = card.jira!;
+  const i = await jira<Issue>(c, 'GET', `issue/${link.key}?fields=summary,status`);
   const cat = i.fields.status.statusCategory.key;
-  const base = card.jira!.base;
-  const set: Partial<Card> = {};
-  const why: string[] = [];
-  let conflict = card.jira!.conflict;
-  let agreed = base?.title;
-  const t = syncField(base?.title, card.title, i.fields.summary);
-  if (t.action === 'push') {
-    await jira(c, 'PUT', `issue/${key}`, { fields: { summary: card.title } });
-    agreed = card.title;
-    conflict = undefined;
-    why.push('title sent to Jira');
-  } else if (t.action === 'take') {
-    set.title = t.value;
-    agreed = t.value;
-    conflict = undefined;
-    why.push('title from Jira');
-  } else if (t.action === 'conflict') {
-    if (!conflict || conflict.vantage !== card.title || conflict.jira !== i.fields.summary) {
-      conflict = { vantage: card.title, jira: i.fields.summary, at: nowIso() };
-      why.push('title changed on both sides — a person decides');
-    }
-  } else {
-    agreed = card.title;
-    conflict = undefined;
-  }
-  // status: Jira leads; a change there since the last sync moves the item (blocked items stay blocked until someone unblocks them)
-  const st = STATUS_OF[cat];
-  if (st && cat !== base?.cat && st !== card.status && card.status !== 'blocked') {
-    set.status = st;
-    why.push(`status ${i.fields.status.name}`);
-  }
-  set.jira = { ...card.jira!, syncedAt: nowIso(), base: { title: agreed ?? '', cat }, conflict };
-  if (!conflict) delete set.jira.conflict;
-  if (agreed === undefined) set.jira.base = undefined;
-  put(store, id, set, why.length ? `Jira ${key}: ${why.join('; ')}` : undefined, by);
-  return conflict && t.action === 'conflict' ? 'conflict' : why.length ? 'changed' : 'none';
+  const title = await syncTitle(c, card, i.fields.summary);
+  const status = syncStatus(card, cat, i.fields.status.name);
+  const why = [...title.why, ...(status.why ? [status.why] : [])];
+  const { conflict: _old, ...rest } = link;
+  const jiraNext: JiraLink = {
+    ...rest,
+    syncedAt: nowIso(),
+    base: title.agreed === undefined ? undefined : { title: title.agreed, cat },
+    ...(title.conflict ? { conflict: title.conflict } : {}),
+  };
+  const set: Partial<Card> = { ...title.set, ...(status.status ? { status: status.status } : {}), jira: jiraNext };
+  put(store, id, set, why.length ? `Jira ${link.key}: ${why.join('; ')}` : undefined, by);
+  if (title.conflict && title.action === 'conflict') return 'conflict';
+  return why.length ? 'changed' : 'none';
 }
 export async function jiraExport(c: JiraCfg, store: Store, q: string, by: string) {
   need(c);

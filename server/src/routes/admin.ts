@@ -38,9 +38,4 @@ export function registerAdmin(ctx: Ctx) {
     await store.restoreSnapshot((r.params as { name: string }).name, by);
     return { ok: true };
   });
-  app.get('/api/admin/export', async (r, rep) => {
-    writer(r, true);
-    rep.header('content-disposition', `attachment; filename="vantage-${new Date().toISOString().slice(0, 10)}.json"`);
-    return store.all();
-  });
 }
