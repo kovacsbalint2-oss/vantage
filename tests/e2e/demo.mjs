@@ -1,4 +1,4 @@
-/* Browser sandbox (in-page backend, no server): node tests/e2e/demo.mjs http://localhost:8765/demo.html [screenshotDir] */
+/* Browser sandbox (in-page backend, no server): node tests/e2e/demo.mjs http://localhost:8765/sandbox.html [screenshotDir] */
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] || 'http://localhost:8765/demo.html',

@@ -8,5 +8,9 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   resolve: { alias: { 'node:fs': shim('fs'), 'node:path': shim('path'), 'node:crypto': shim('crypto') } },
-  build: { outDir: 'dist-demo', rollupOptions: { input: 'demo.html' }, sourcemap: false },
+  build: {
+    outDir: 'dist-demo',
+    rollupOptions: { input: 'demo.html', output: { inlineDynamicImports: true } },
+    sourcemap: false,
+  },
 });

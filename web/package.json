@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "build:demo": "vite build -c vite.demo.config.ts && cp dist-demo/demo.html dist-demo/index.html"
+    "build:demo": "vite build -c vite.demo.config.ts && node ../tools/inline-demo.mjs dist-demo"
   },
   "dependencies": {
     "@vantage/shared": "0.1.0",
