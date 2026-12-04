@@ -54,6 +54,7 @@ export function ModalHost() {
       window.removeEventListener('keydown', key, true);
       prev?.focus?.();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per opened dialog, not on every render of it
   }, [top?.id]);
   if (!top) return null;
   return (

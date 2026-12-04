@@ -34,9 +34,11 @@ export function PiScopeView() {
   useEffect(() => {
     setD(load());
     setUndo([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new PI starts from its saved scope
   }, [pi]);
   useEffect(() => {
     if (saved && !d) setD(load());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pick up a scope saved elsewhere, never overwrite a draft
   }, [saved?.rev]);
   const ro = !a.canWrite;
   const cards = [...a.data.cards.values()].filter(c => c.q === pi && c.kind !== 'moment');

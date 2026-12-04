@@ -35,6 +35,7 @@ function SkillCard({ k, admin }: { k: Skill; admin: boolean }) {
   useEffect(() => {
     setT(k.text);
     setEx(k.examples.join('\n'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset the form only when the stored guideline changes
   }, [k.rev]);
   const open = k.feedback.filter(f => !f.applied);
   const changed = t !== k.text || ex !== k.examples.join('\n');

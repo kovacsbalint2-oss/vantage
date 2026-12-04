@@ -18,12 +18,13 @@ export function LogView() {
   const [col, setCol] = useState('');
   const [l, setL] = useState<LogEntry[] | null>(null);
   const [q, setQ] = useState('');
+  const seq = api.seq; // reload when the change feed moves
   useEffect(() => {
     api
       .log(col ? { col } : {})
       .then(setL)
       .catch(e => toast(e.message));
-  }, [col, api.seq]);
+  }, [col, seq]);
   const show = (v: unknown) =>
     v == null || v === ''
       ? '—'

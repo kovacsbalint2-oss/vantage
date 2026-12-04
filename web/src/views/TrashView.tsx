@@ -12,9 +12,10 @@ export function TrashView() {
       .trash()
       .then(setT)
       .catch(e => toast(e.message));
+  const seq = api.seq; // reload when the change feed moves
   useEffect(() => {
     load();
-  }, [api.seq]);
+  }, [seq]);
   return (
     <section className="view">
       <h1>Trash</h1>

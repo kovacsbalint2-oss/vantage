@@ -123,6 +123,7 @@ export function CardDrawer() {
       focusTitle = false;
       setTimeout(() => (document.getElementById('cd-title') as HTMLInputElement | null)?.select(), 50);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus once per opened item
   }, [c?.id]);
   if (!id) return null;
   if (!c)
