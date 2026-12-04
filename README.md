@@ -98,6 +98,8 @@ node tests/e2e/jira.mjs   http://localhost:8080  # Jira sync against tools/fake-
 node tests/e2e/accounts.mjs http://localhost:8080 # AUTH_MODE=accounts (see the file header)
 ```
 
+Coverage: `npm run coverage` (unit and API tests: rules, server, web data layer) and `npm run coverage:e2e` (builds an instrumented web bundle, runs every browser test and reports which parts of the web app they reach; needs Playwright).
+
 ## Contributing
 
 Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).

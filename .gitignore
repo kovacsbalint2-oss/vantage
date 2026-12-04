@@ -3,3 +3,7 @@ dist/
 data/
 *.log
 .env
+dist-coverage
+.nyc_output
+coverage-e2e
+coverage

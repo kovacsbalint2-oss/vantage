@@ -1,4 +1,5 @@
 /* Browser smoke test against a running server: node tests/e2e/smoke.mjs http://localhost:8080 [screenshotDir] */
+import { closeBrowser } from './cov.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // npm i -D playwright && npx playwright install chromium
 const base = process.argv[2] || 'http://localhost:8080',
@@ -74,4 +75,4 @@ ok(
 if (shots) await m.screenshot({ path: shots + '/mobile.png' });
 ok('no console errors', !errs.length);
 if (errs.length) console.log(errs);
-await b.close();
+await closeBrowser(b);

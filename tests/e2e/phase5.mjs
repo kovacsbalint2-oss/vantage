@@ -1,4 +1,5 @@
 /* Phase 5 browser checks: node tests/e2e/phase5.mjs http://localhost:8080 [screenshotDir] (fresh sample workspace, admin password "test", AI_PROVIDER=mock) */
+import { closeBrowser } from './cov.mjs';
 import { createRequire } from 'node:module';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,4 +64,4 @@ if (shots) {
 }
 ok('no console errors', errs.length === 0);
 if (errs.length) console.log(errs.slice(0, 5));
-await b.close();
+await closeBrowser(b);

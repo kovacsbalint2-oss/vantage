@@ -1,4 +1,5 @@
 /* Jira sync browser check: start tools/fake-jira.mjs on 8096 and the server with JIRA_BASE_URL=http://localhost:8096 JIRA_EMAIL=x JIRA_API_TOKEN=x JIRA_PROJECT=EV, then: node tests/e2e/jira.mjs http://localhost:8080 */
+import { closeBrowser } from './cov.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:8080',
@@ -65,4 +66,4 @@ ok(
 );
 ok('no console errors', errs.length === 0);
 if (errs.length) console.log(errs.slice(0, 5));
-await b.close();
+await closeBrowser(b);

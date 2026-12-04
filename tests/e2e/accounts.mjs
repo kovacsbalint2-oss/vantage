@@ -1,4 +1,5 @@
 /* Accounts browser check: server with AUTH_MODE=accounts ADMIN_EMAIL=boss@example.com ADMIN_PASSWORD=admin-password; node tests/e2e/accounts.mjs http://localhost:8080 [screenshotDir] */
+import { closeBrowser } from './cov.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:8080',
@@ -83,4 +84,4 @@ await p.setViewportSize({ width: 390, height: 844 });
 ok('sign-in fits a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 ok('no console errors', errs.length === 0);
 if (errs.length) console.log(errs.slice(0, 5));
-await b.close();
+await closeBrowser(b);

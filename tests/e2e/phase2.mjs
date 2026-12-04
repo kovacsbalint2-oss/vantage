@@ -1,4 +1,5 @@
 /* Phase 2 browser checks: node tests/e2e/phase2.mjs http://localhost:8080 [screenshotDir] (needs an admin password "test" on a fresh sample workspace) */
+import { closeBrowser } from './cov.mjs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:8080',
@@ -134,4 +135,4 @@ for (const r of ['concepts/plugcharge', 'decisions', 'strategy']) {
 }
 ok('no console errors', !errs.length);
 if (errs.length) console.log(errs.slice(0, 5));
-await b.close();
+await closeBrowser(b);

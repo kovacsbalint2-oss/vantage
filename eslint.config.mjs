@@ -3,7 +3,17 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', 'node_modules/**', 'tools/**', 'tests/e2e/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/dist-coverage/**',
+      'coverage*/**',
+      '.nyc_output/**',
+      'node_modules/**',
+      'tools/**',
+      'tests/e2e/**',
+    ],
+  },
   ...tseslint.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

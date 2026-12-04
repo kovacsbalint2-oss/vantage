@@ -45,7 +45,7 @@ export class ApiError extends Error {
   }
 }
 
-class Client {
+export class Client {
   data: Data = {
     cards: new Map(),
     lanes: new Map(),
