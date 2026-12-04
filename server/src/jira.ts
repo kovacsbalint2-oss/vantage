@@ -58,7 +58,7 @@ const dueOf = (q: string) => {
 };
 const STATUS_OF: Record<string, Card['status']> = { new: 'backlog', indeterminate: 'dev', done: 'done' };
 const nowIso = () => new Date().toISOString();
-const cardsOf = (store: Store) => store.list('cards').map(x => x as unknown as Card);
+const cardsOf = (store: Store) => store.list('cards');
 const put = (store: Store, id: string, set: Partial<Card>, reason: string | undefined, by: string) => {
   const cur = store.get('cards', id)!;
   store.update(
@@ -88,13 +88,13 @@ async function linkPrereqs(c: JiraCfg, store: Store, card: Card, by: string) {
     n++;
   }
   if (n) {
-    const cur = store.get('cards', card.id) as unknown as Card;
+    const cur = store.need('cards', card.id);
     put(store, card.id, { jira: { ...cur.jira!, links: [...done] } }, undefined, by);
   }
   return n;
 }
 async function syncOne(c: JiraCfg, store: Store, id: string, by: string): Promise<'none' | 'changed' | 'conflict'> {
-  const card = store.get('cards', id) as unknown as Card;
+  const card = store.need('cards', id);
   const key = card.jira!.key;
   const i = await jira<Issue>(c, 'GET', `issue/${key}?fields=summary,status`);
   const cat = i.fields.status.statusCategory.key;
@@ -189,7 +189,7 @@ export async function jiraSync(c: JiraCfg, store: Store, by: string) {
 /** a person resolves a title conflict: keep the Vantage title (sent to Jira) or take the Jira title */
 export async function jiraResolve(c: JiraCfg, store: Store, id: string, keep: 'vantage' | 'jira', by: string) {
   need(c);
-  const card = store.get('cards', id) as unknown as Card | undefined;
+  const card = store.get('cards', id);
   if (!card?.jira?.conflict) throw new WriteError(404, 'No Jira conflict on this item.');
   const k = card.jira.conflict;
   const title = keep === 'vantage' ? card.title : k.jira;

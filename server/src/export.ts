@@ -14,14 +14,11 @@ import {
   extItems,
   mockupHtml,
   MOCK_CSS,
-  type DesignSystem,
-  type ExtDep,
   type Card,
   type Concept,
-  type Decision,
   type Lane,
-  type Strategy,
 } from '@vantage/shared';
+import { designSystem } from './settings.js';
 import type { Store } from './store.js';
 /** executive export: one read-only HTML file, tabs work without JavaScript (radio buttons + CSS), so it opens in mail previews and on phones */
 const esc = (s: unknown) =>
@@ -36,8 +33,8 @@ export interface Check {
 }
 export function integrity(store: Store): Check[] {
   const out: Check[] = [];
-  const cards = new Map(store.list('cards').map(c => [c.id, c as unknown as Card]));
-  const cons = new Map(store.list('concepts').map(c => [c.id, c as unknown as Concept]));
+  const cards = new Map(store.list('cards').map(c => [c.id, c]));
+  const cons = new Map(store.list('concepts').map(c => [c.id, c]));
   const delivIds = new Set([...cons.values()].flatMap(c => c.deliverables.map(d => d.id)));
   cards.forEach(c => {
     c.prereqs
@@ -63,14 +60,14 @@ export function integrity(store: Store): Check[] {
       out.push({ level: 'WARN', area: 'AI', text: `“${c.title}” has AI-generated content not yet reviewed` });
   });
   store.list('decisions').forEach(d0 => {
-    const d = d0 as unknown as Decision;
+    const d = d0;
     d.cards
       .filter(id => !cards.has(id))
       .forEach(id => out.push({ level: 'FAIL', area: 'decisions', text: `“${d.title}” links a deleted item (${id})` }));
     if (decisionLate(d, cards)) out.push({ level: 'WARN', area: 'decisions', text: `“${d.title}” is late` });
   });
   store.list('extdeps').forEach(x0 => {
-    const x = x0 as unknown as ExtDep;
+    const x = x0;
     x.cards
       .filter(id => !cards.has(id))
       .forEach(id => out.push({ level: 'WARN', area: 'external', text: `“${x.name}” links a deleted item (${id})` }));
@@ -103,20 +100,20 @@ h1{font-size:30px;line-height:1.1}h2{font-size:22px;margin-top:24px}table{border
 @media print{.p{display:block!important;page-break-after:always}nav{display:none}.con{display:block!important}}`;
 export function executiveHtml(store: Store, opts: { horizonEnd?: string } = {}): string {
   const now = qNow();
-  const s = store.get('strategy', 'main') as unknown as Strategy | undefined;
-  const cards = store.list('cards').map(c => c as unknown as Card);
+  const s = store.get('strategy', 'main');
+  const cards = store.list('cards');
   const map = new Map(cards.map(c => [c.id, c]));
   const caps = cards.filter(c => c.kind !== 'moment');
   const moments = cards.filter(c => c.kind === 'moment');
   const lanes = store
     .list('lanes')
-    .map(l => l as unknown as Lane)
+
     .sort((a, b) => a.order - b.order);
   const cons = store
     .list('concepts')
-    .map(c => c as unknown as Concept)
+
     .sort((a, b) => a.priority - b.priority);
-  const decs = store.list('decisions').map(d => d as unknown as Decision);
+  const decs = store.list('decisions');
   const open = decs
     .filter(decisionOpen)
     .map(d => ({ d, due: decisionDue(d, map), p: decisionPriority(d, map), late: decisionLate(d, map) }))
@@ -230,13 +227,13 @@ ${tabs.map(([id, , h]) => `<section class="p" id="p-${id}">${h}</section>`).join
 export function conceptHtml(store: Store, ids: string[]): string {
   const all = store
     .list('concepts')
-    .map(c => c as unknown as Concept)
+
     .sort((a, b) => a.priority - b.priority);
   const list = ids.length ? all.filter(k => ids.includes(k.id)) : all;
-  const cards = store.list('cards').map(c => c as unknown as Card);
-  const exts = store.list('extdeps').map(x => x as unknown as ExtDep);
-  const ds = store.get('settings', 'design') as unknown as DesignSystem | undefined;
-  const s = store.get('strategy', 'main') as unknown as Strategy | undefined;
+  const cards = store.list('cards');
+  const exts = store.list('extdeps');
+  const ds = designSystem(store);
+  const s = store.get('strategy', 'main');
   const draft = '<span class="draft">Draft — not reviewed</span>';
   const ul = (xs: string[]) => (xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   const one = (k: Concept) => {

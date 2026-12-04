@@ -1,23 +1,14 @@
-import {
-  decisionItems,
-  decisionOpen,
-  deliverablePeriod,
-  qIdx,
-  type Card,
-  type Concept,
-  type Decision,
-  type PiObjective,
-} from '@vantage/shared';
+import { decisionItems, decisionOpen, deliverablePeriod, qIdx, type Card, type PiObjective } from '@vantage/shared';
 import type { Store } from './store.js';
 /** rule-based PI Input Scope draft (no AI): one objective per concept with work in the PI; KRs from the exit criteria of the
  *  deliverables that fall in the PI; dependencies from open decisions and prerequisites outside the PI; notes on what is missing */
 export function piDraft(store: Store, pi: string): PiObjective[] {
-  const cards = store.list('cards').map(c => c as unknown as Card);
+  const cards = store.list('cards');
   const map = new Map(cards.map(c => [c.id, c]));
   const inPi = cards.filter(c => c.q === pi && c.kind !== 'moment');
   const decs = store
     .list('decisions')
-    .map(d => d as unknown as Decision)
+
     .filter(decisionOpen);
   const groups = new Map<string, Card[]>();
   inPi.forEach(c => {
@@ -25,7 +16,7 @@ export function piDraft(store: Store, pi: string): PiObjective[] {
     groups.set(k, [...(groups.get(k) || []), c]);
   });
   return [...groups.entries()].map(([k, cs]) => {
-    const con = k ? (store.get('concepts', k) as unknown as Concept) : undefined;
+    const con = k ? store.get('concepts', k) : undefined;
     const delivs = (con?.deliverables || []).filter(d => {
       const p = deliverablePeriod(cards, d.id, d.plannedQ);
       return p.from && qIdx(p.from) <= qIdx(pi) && qIdx(p.to!) >= qIdx(pi);

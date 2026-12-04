@@ -6,6 +6,7 @@ import {
   merge,
   same,
   type Collection,
+  type CollectionTypes,
   type Conflict,
   type LogEntry,
   type Patch,
@@ -96,11 +97,17 @@ export class Store {
     await this.restoreSnapshot(name, by);
     return name;
   }
-  list(col: Collection) {
-    return Object.values(this.d.cols[col]);
+  list<C extends Collection>(col: C): CollectionTypes[C][] {
+    return Object.values(this.d.cols[col]) as unknown as CollectionTypes[C][];
   }
-  get(col: Collection, id: string): Doc | undefined {
-    return this.d.cols[col][id];
+  get<C extends Collection>(col: C, id: string): CollectionTypes[C] | undefined {
+    return this.d.cols[col][id] as unknown as CollectionTypes[C] | undefined;
+  }
+  /** the record, or a 404 for the caller */
+  need<C extends Collection>(col: C, id: string): CollectionTypes[C] {
+    const r = this.get(col, id);
+    if (!r) throw new WriteError(404, `${col}/${id} not found`);
+    return r;
   }
   meta<T>(k: string): T | undefined {
     return this.d.meta[k] as T | undefined;

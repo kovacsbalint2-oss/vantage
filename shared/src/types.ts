@@ -349,6 +349,22 @@ export const COLLECTIONS = [
   'settings',
 ] as const;
 export type Collection = (typeof COLLECTIONS)[number];
+/** settings records: the design system and the one-pager box template */
+export type Setting = (DesignSystem | OnePagerTemplate) & Rec;
+/** record type of each collection, so the store and the client hand out typed records */
+export interface CollectionTypes {
+  cards: Card;
+  lanes: Lane;
+  concepts: Concept;
+  decisions: Decision;
+  strategy: Strategy;
+  proposals: Proposal;
+  graph: Graph;
+  skills: Skill;
+  piscopes: PiScope;
+  extdeps: ExtDep;
+  settings: Setting;
+}
 
 export interface Me {
   role: Role;

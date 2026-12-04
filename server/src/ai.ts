@@ -1,15 +1,4 @@
-import type {
-  Card,
-  Concept,
-  Decision,
-  DesignSystem,
-  ExtDep,
-  Feedback,
-  Goal,
-  OnePagerTemplate,
-  Skill,
-  Strategy,
-} from '@vantage/shared';
+import type { Card, Concept, Feedback, Goal } from '@vantage/shared';
 import {
   OP_BOXES,
   decisionDue,
@@ -24,6 +13,7 @@ import {
   qNow,
   type AiTask,
 } from '@vantage/shared';
+import { designSystem, onePagerTemplate } from './settings.js';
 import type { Store } from './store.js';
 import { WriteError } from './store.js';
 
@@ -132,12 +122,12 @@ export function ensureSkills(store: Store) {
   });
 }
 const brief = (store: Store) => {
-  const s = store.get('strategy', 'main') as unknown as Strategy | undefined;
+  const s = store.get('strategy', 'main');
   if (!s) return 'No strategy recorded.';
   return `Vision: ${s.vision}\nGoals:\n${s.goals.map((g: Goal) => `- ${g.id} ${g.title}: ${g.outcome} (measure: ${g.measure})`).join('\n')}\nPrinciples: ${s.principles.join('; ')}\nNot our goals: ${s.nonGoals.join('; ')}`;
 };
 const guide = (store: Store, t: AiTask) => {
-  const k = store.get('skills', t) as unknown as Skill | undefined;
+  const k = store.need('skills', t);
   if (!k) return '';
   const fb = (k.feedback || []).filter((f: Feedback) => !f.applied).slice(-8);
   return `Team guideline for this task (follow it first):\n${k.text}${k.examples.length ? `\nGood examples:\n${k.examples.map(e => `- ${e}`).join('\n')}` : ''}${fb.length ? `\nFeedback on earlier answers — do not repeat these problems:\n${fb.map(f => `- ${f.reasons.join(', ')}${f.note ? ': ' + f.note : ''}`).join('\n')}` : ''}`;
@@ -152,7 +142,7 @@ const cardCtx = (c: Card) => ({
   legal: c.legal,
   prerequisites: c.prereqs,
 });
-const cards = (store: Store) => new Map(store.list('cards').map(c => [c.id, c as unknown as Card]));
+const cards = (store: Store) => new Map(store.list('cards').map(c => [c.id, c]));
 
 export async function callModel(cfg: AiCfg, system: string, user: string): Promise<string> {
   if (cfg.provider === 'off' || (!cfg.key && cfg.provider !== 'mock'))
@@ -219,17 +209,17 @@ export function buildTask(
   t: AiTask,
   p: Record<string, string>,
 ): { user: string; mockOf: () => Record<string, unknown> } {
-  const get = <T>(col: 'cards' | 'decisions' | 'concepts', id: string) => {
+  const get = <C extends 'cards' | 'decisions' | 'concepts'>(col: C, id: string) => {
     const r = store.get(col, id);
     if (!r) throw new WriteError(404, `${col.slice(0, -1)} not found`);
-    return r as unknown as T;
+    return r;
   };
   const head = `${GUARD}\n\nStrategy:\n${brief(store)}\n\n${guide(store, t)}\n\n`;
   const instr = p.instruction ? `\nInstruction from the person: ${p.instruction.slice(0, 2000)}` : '';
   const stratCheck = `"strategy_check": {"aligned": true|false, "goal": "G1"|null, "note": string}`;
   switch (t) {
     case 'capability_writer': {
-      const c = get<Card>('cards', p.cardId);
+      const c = get('cards', p.cardId);
       return {
         user: `${head}Task: write the capability specification.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"fields": {"goal": string, "why": string, "who": string, "scope": [string], "ac": [string], "success": [string], "out": [string]}, ${stratCheck}}`,
         mockOf: () => ({
@@ -255,7 +245,7 @@ export function buildTask(
       };
     }
     case 'field': {
-      const c = get<Card>('cards', p.cardId);
+      const c = get('cards', p.cardId);
       return {
         user: `${head}Task: rewrite the field “${p.field}”.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"value": string or [string] (same type as now)}`,
         mockOf: () => {
@@ -265,7 +255,7 @@ export function buildTask(
       };
     }
     case 'splitter': {
-      const c = get<Card>('cards', p.cardId);
+      const c = get('cards', p.cardId);
       return {
         user: `${head}Task: split this capability.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"parts": [{"title": string, "why": string, "scope": [string]}]}`,
         mockOf: () => ({
@@ -285,7 +275,7 @@ export function buildTask(
       };
     }
     case 'legal': {
-      const c = get<Card>('cards', p.cardId);
+      const c = get('cards', p.cardId);
       return {
         user: `${head}Task: assess legal readiness.${instr}\nCapability (JSON): ${JSON.stringify(cardCtx(c))}\nReply: {"suggested": "red"|"yellow"|null, "why": string, "gaps": [string], "questions": [string]}`,
         mockOf: () => ({
@@ -297,7 +287,7 @@ export function buildTask(
       };
     }
     case 'decision_prep': {
-      const d = get<Decision>('decisions', p.decisionId);
+      const d = get('decisions', p.decisionId);
       const cs = cards(store);
       return {
         user: `${head}Task: prepare this decision.${instr}\nDecision (JSON): ${JSON.stringify({ title: d.title, subject: d.subject, proposal: d.proposal, consequence: d.consequence, affected: decisionItems(d, cs).map(cardCtx), needed_by: decisionDue(d, cs).q })}\nReply: {"context": string, "situation": string, "options": [{"text": string, "pro": string, "con": string}]}`,
@@ -316,7 +306,7 @@ export function buildTask(
       };
     }
     case 'decision_update': {
-      const d = get<Decision>('decisions', p.decisionId);
+      const d = get('decisions', p.decisionId);
       const cs = cards(store);
       const items = decisionItems(d, cs);
       return {
@@ -336,11 +326,11 @@ export function buildTask(
       const pi = p.pi;
       const cs = store
         .list('cards')
-        .map(c => c as unknown as Card)
+
         .filter(c => c.q === pi && c.kind !== 'moment');
       const cons = [...new Set(cs.flatMap(c => c.concepts))]
-        .map(k => store.get('concepts', k) as unknown as Concept)
-        .filter(Boolean);
+        .map(k => store.get('concepts', k))
+        .filter((k): k is Concept => !!k);
       return {
         user: `${head}Task: write the PI objectives for ${pi}. Count only work planned for this PI.${instr}\nItems (JSON): ${JSON.stringify(cs.map(cardCtx))}\nConcepts (JSON): ${JSON.stringify(cons.map(k => ({ id: k.id, title: k.title, value: k.summary.value, kpis: k.kpis, deliverables: k.deliverables })))}\nReply: {"objectives": [{"title": string, "context": string, "caps": [cardId], "krs": [string], "prio": string, "deps": string, "deadline": string, "clarify": string, "goal": "G1"|""}]}`,
         mockOf: () => ({
@@ -363,10 +353,10 @@ export function buildTask(
       const ms = store
         .list('cards')
         .filter(c => c.kind === 'moment')
-        .map(c => (c as unknown as Card).pair?.id);
+        .map(c => c.pair?.id);
       const cs = store
         .list('cards')
-        .map(c => c as unknown as Card)
+
         .filter(c => c.kind !== 'moment' && c.status !== 'done' && qIdx(c.q) >= qIdx(now) && !ms.includes(c.id));
       return {
         user: `${head}Task: propose marketable moments (at most 12).\nFuture capabilities without a moment (JSON): ${JSON.stringify(cs.map(c => ({ id: c.id, title: c.title, quarter: c.q, lanes: c.lanes, goal: c.spec.goal })))}\nReply: {"moments": [{"cardId": string, "title": string, "outcome": string, "surface": string}]}`,
@@ -381,8 +371,8 @@ export function buildTask(
       };
     }
     case 'dependencies': {
-      const cons = store.list('concepts').map(c => c as unknown as Concept);
-      const g = store.get('graph', 'main') as unknown as { edges: unknown[] } | undefined;
+      const cons = store.list('concepts');
+      const g = store.get('graph', 'main');
       return {
         user: `${head}Task: find dependencies between these concepts.\nConcepts (JSON): ${JSON.stringify(cons.map(k => ({ id: k.id, title: k.title, summary: k.summary, elements: k.elements.map(e => e.name), external: k.external })))}\nExisting links (JSON): ${JSON.stringify(g?.edges || [])}\nReply: {"edges": [{"a": conceptId, "b": conceptId, "kind": "prerequisite"|"related", "label": string, "evidence": string, "confidence": "high"|"medium"|"low"}]}`,
         mockOf: () => ({
@@ -404,7 +394,7 @@ export function buildTask(
     }
 
     case 'exposure': {
-      const x = store.get('extdeps', p.extId) as unknown as ExtDep | undefined;
+      const x = store.get('extdeps', p.extId);
       if (!x) throw new WriteError(404, 'external dependency not found');
       const cs = [...cards(store).values()];
       const k = extConflict(x, cs);
@@ -419,15 +409,15 @@ export function buildTask(
       };
     }
     case 'mockup': {
-      const ds = store.get('settings', 'design') as unknown as DesignSystem | undefined;
+      const ds = designSystem(store);
       let name = '',
         desc = '';
       if (p.cardId) {
-        const c = get<Card>('cards', p.cardId);
+        const c = get('cards', p.cardId);
         name = c.title;
         desc = [c.spec.goal, ...c.spec.scope].filter(Boolean).join('. ');
       } else {
-        const k = get<Concept>('concepts', p.conceptId);
+        const k = get('concepts', p.conceptId);
         const e = k.elements.find(x => x.id === p.elementId);
         if (!e) throw new WriteError(404, 'element not found');
         name = e.name;
@@ -440,8 +430,8 @@ export function buildTask(
       };
     }
     case 'one_pager': {
-      const k = get<Concept>('concepts', p.conceptId);
-      const tpl = store.get('settings', 'onepager') as unknown as OnePagerTemplate | undefined;
+      const k = get('concepts', p.conceptId);
+      const tpl = onePagerTemplate(store);
       const boxes = tpl?.boxes?.length === 6 ? tpl.boxes : OP_BOXES;
       const cs = [...cards(store).values()];
       return {
@@ -475,7 +465,7 @@ export function buildTask(
       };
     }
     case 'derive': {
-      const st = store.get('strategy', 'main') as unknown as Strategy | undefined;
+      const st = store.get('strategy', 'main');
       const g = st?.goals.find(x => x.id === p.goalId);
       if (!g) throw new WriteError(404, 'goal not found');
       const serving = [...cards(store).values()].filter(c => c.goal === g.id);
@@ -506,7 +496,7 @@ export function buildTask(
   throw new WriteError(400, 'unknown task');
 }
 export function improvePrompt(store: Store, t: AiTask) {
-  const k = store.get('skills', t) as unknown as Skill;
+  const k = store.need('skills', t);
   const open = (k.feedback || []).filter(f => !f.applied);
   return {
     user: `${GUARD}\nTask: improve the team’s guideline for the AI task “${k.title}” using the feedback. Keep what still holds, fix what the feedback shows, max 140 words, imperative voice.\nCurrent guideline:\n${k.text}\nFeedback:\n${open.map(f => `- ${f.reasons.join(', ')}${f.note ? ': ' + f.note : ''}`).join('\n')}\nReply: {"text": string, "changes": [string]}`,
