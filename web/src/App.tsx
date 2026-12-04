@@ -4,6 +4,24 @@ import { useApi } from './useApi';
 import { ModalHost, confirmLeave, editName, openModal, toast } from './ui';
 import { Roadmap } from './views/Roadmap';
 import { CardDrawer, openCard } from './views/CardDrawer';
+import {
+  CalendarRange,
+  CircleHelp,
+  Compass,
+  History,
+  Inbox,
+  Lightbulb,
+  LogIn,
+  LogOut,
+  Megaphone,
+  Network,
+  Scale,
+  Settings,
+  Sparkles,
+  Target,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import { SignIn, accountMenu, useForcedPassword } from './views/Accounts';
 import { AdminView } from './views/AdminView';
 import { LogView } from './views/LogView';
@@ -259,6 +277,32 @@ function TopBar({ state }: { state: AppState }) {
 }
 
 /** main navigation with counts */
+/** menu icons; the label always stays visible, so the icons are decorative */
+const ICONS: Partial<Record<View, LucideIcon>> = {
+  strategy: Compass,
+  roadmap: CalendarRange,
+  decisions: Scale,
+  concepts: Lightbulb,
+  dependencies: Network,
+  pi: Target,
+  proposals: Inbox,
+  log: History,
+  trash: Trash2,
+  skills: Sparkles,
+  news: Megaphone,
+  help: CircleHelp,
+  admin: Settings,
+};
+function NavLabel({ icon: Icon, label, n }: { icon?: LucideIcon; label: string; n?: number | null }) {
+  return (
+    <>
+      {Icon && <Icon className="ico" size={18} strokeWidth={1.75} aria-hidden="true" />}
+      <span className="lbl">{label}</span>
+      {n != null && <span className="n">{n}</span>}
+    </>
+  );
+}
+
 function SideNav({ state }: { state: AppState }) {
   const { a, view, menu, pending, nav } = state;
   return (
@@ -267,8 +311,7 @@ function SideNav({ state }: { state: AppState }) {
         {nav.map(([v, l, n]) => (
           <li key={v}>
             <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
-              {l}
-              {n != null && <span className="n">{n}</span>}
+              <NavLabel icon={ICONS[v]} label={l} n={n} />
             </a>
           </li>
         ))}
@@ -277,34 +320,33 @@ function SideNav({ state }: { state: AppState }) {
         {(['proposals', 'log', 'trash', 'skills', 'news', 'help'] as View[]).map(v => (
           <li key={v}>
             <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
-              {TITLES[v]}
-              {v === 'proposals' && pending > 0 && <span className="n">{pending}</span>}
+              <NavLabel icon={ICONS[v]} label={TITLES[v]} n={v === 'proposals' && pending > 0 ? pending : null} />
             </a>
           </li>
         ))}
         {a.me.role === 'admin' && (
           <li>
             <a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>
-              Admin
+              <NavLabel icon={ICONS.admin} label="Admin" />
             </a>
           </li>
         )}
         {a.me.auth === 'accounts' ? (
           <li>
             <button type="button" className="linkish" onClick={() => api.logout()}>
-              Sign out
+              <NavLabel icon={LogOut} label="Sign out" />
             </button>
           </li>
         ) : a.me.role === 'admin' ? (
           <li>
             <button type="button" className="linkish" onClick={() => api.logout()}>
-              Log out
+              <NavLabel icon={LogOut} label="Log out" />
             </button>
           </li>
         ) : (
           <li>
             <button type="button" className="linkish" onClick={adminLogin}>
-              Admin login
+              <NavLabel icon={LogIn} label="Admin login" />
             </button>
           </li>
         )}

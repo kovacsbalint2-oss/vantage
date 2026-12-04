@@ -223,7 +223,8 @@ button {
 .side a,
 .side .linkish {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   padding: 8px 18px;
   text-decoration: none;
   font-weight: 600;
@@ -2232,4 +2233,19 @@ span.prio.p-low {
   transform: none;
   top: 2px;
   left: 2px;
+}
+
+/* menu icons */
+.side .ico {
+  flex: none;
+  color: var(--mut);
+}
+.side a[aria-current] .ico,
+.side a:hover .ico,
+.side .linkish:hover .ico {
+  color: var(--fg);
+}
+.side .lbl {
+  flex: 1;
+  min-width: 0;
 }
