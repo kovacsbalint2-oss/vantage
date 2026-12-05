@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { 'node:fs': shim('fs'), 'node:path': shim('path'), 'node:crypto': shim('crypto') } },
   build: {
+    assetsInlineLimit: 200000,
     outDir: 'dist-demo',
     rollupOptions: { input: 'demo.html', output: { inlineDynamicImports: true } },
     sourcemap: false,

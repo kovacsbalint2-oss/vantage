@@ -34,7 +34,7 @@ function markOpen(id: string | null) {
     st.id = 'open-card-style';
     document.head.appendChild(st);
   }
-  st.textContent = id ? `.card[data-id="${CSS.escape(id)}"]{outline:2px solid var(--neon);outline-offset:1px}` : '';
+  st.textContent = id ? `.card[data-id="${CSS.escape(id)}"]{outline:2px solid var(--fg);outline-offset:2px}` : '';
   document.body.classList.toggle('drawer-open', !!id);
 }
 export function openCard(id: string | null, edit = false) {

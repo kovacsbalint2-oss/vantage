@@ -6,7 +6,7 @@ All notable changes to Vantage. The format follows [Keep a Changelog](https://ke
 
 ### Changed
 
-- Workspace look for daily use: calm surfaces and hairlines, one status colour system, grouped navigation, denser roadmap, docked item drawer with section jumps that keeps the roadmap visible on wide screens. See docs/usability-2026-12.md.
+- New workspace design: inset canvas with navigation, search and create in the frame; Inter; status shown as progress glyphs; floating item sheet with property rows and section jumps; segmented tabs and filter chips; violet for AI, pink only for now and focus. See docs/usability-2026-12.md.
 
 ### Added
 

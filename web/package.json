@@ -9,6 +9,7 @@
     "build:demo": "vite build -c vite.demo.config.ts && node ../tools/inline-demo.mjs dist-demo"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
     "@vantage/shared": "0.1.0",
     "lucide-react": "^0.460.0",
     "react": "^19.0.0",
