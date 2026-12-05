@@ -3601,3 +3601,73 @@ span.prio.p-high {
     padding: 2px 6px;
   }
 }
+
+/* concept cards: the whole card opens the concept */
+.ccard {
+  position: relative;
+  cursor: pointer;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+.ccard:hover {
+  border-color: var(--line2);
+  box-shadow: var(--sh-2);
+}
+.ccard h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.ccard h3 a:focus-visible {
+  outline: 0;
+}
+.ccard:has(h3 a:focus-visible) {
+  outline: 2px solid var(--neon);
+  outline-offset: 2px;
+}
+.ccard .prio {
+  position: relative;
+  z-index: 1;
+}
+
+/* concept page */
+.cpart h3 {
+  font: 600 13px var(--font);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--fg);
+}
+.cstsel {
+  font: 500 12.5px var(--font);
+  text-transform: none;
+  color: var(--mut);
+}
+.legal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font: 500 12.5px var(--font);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.legal::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.el {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  padding: 14px 16px;
+  box-shadow: var(--sh-1);
+}
+.el h4 {
+  font: 600 14px var(--font);
+}

@@ -51,6 +51,14 @@ ok(
   (await p.textContent('body')).includes('Certificate authority integration') &&
     !(await p.textContent('body')).includes('integration v2'),
 );
+await p.goto(url + '#/concepts');
+await p.waitForSelector('.ccard');
+await p.click('.ccard >> nth=0', { position: { x: 60, y: 120 } });
+await p.waitForSelector('.tabs');
+ok('a concept card opens the concept page', (await p.textContent('main')).includes('Executive summary'));
+await p.click('.tabs button:has-text("One-pager")');
+await p.waitForTimeout(300);
+ok('the concept one-pager renders', (await p.textContent('main')).includes('What it gives'));
 ok('no console errors', !errs.length);
 if (errs.length) console.log(errs);
 await b.close();
