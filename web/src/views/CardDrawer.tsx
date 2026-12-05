@@ -26,10 +26,22 @@ let openId: string | null = null;
 let focusTitle = false;
 const ls = new Set<() => void>();
 let v = 0;
+/** highlights the open item wherever it is shown, and lets the page make room for the drawer */
+function markOpen(id: string | null) {
+  let st = document.getElementById('open-card-style');
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'open-card-style';
+    document.head.appendChild(st);
+  }
+  st.textContent = id ? `.card[data-id="${CSS.escape(id)}"]{outline:2px solid var(--neon);outline-offset:1px}` : '';
+  document.body.classList.toggle('drawer-open', !!id);
+}
 export function openCard(id: string | null, edit = false) {
   if (openId && id !== openId && !confirmLeave()) return;
   openId = id;
   focusTitle = edit;
+  markOpen(id);
   v++;
   ls.forEach(l => l());
 }
@@ -177,6 +189,7 @@ function CardPanel({ c }: { c: Card }) {
       <h2 id="cd-title-h" className="vh">
         {c.title}
       </h2>
+      <DrawerJump id={c.id} />
       <Field id="cd-title" label="Title" value={c.title} ro={ro} onSave={val => save({ title: val as string })} />
       <div className="vrow">
         <CardAi c={c} />
@@ -779,5 +792,25 @@ function LanePicker({ c, ro, save, lanes }: Pick<Section, 'c' | 'ro' | 'save' | 
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** quick jumps to the drawer's sections, so a long item does not need scrolling */
+function DrawerJump({ id }: { id: string }) {
+  const [heads, setHeads] = useState<string[]>([]);
+  useEffect(() => {
+    setHeads([...document.querySelectorAll('.drawer .dsec > h3')].map(h => h.textContent || ''));
+  }, [id]);
+  if (heads.length < 2) return null;
+  const go = (i: number) =>
+    document.querySelectorAll('.drawer .dsec > h3')[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return (
+    <nav className="djump" aria-label="Sections of this item">
+      {heads.map((h, i) => (
+        <button key={h} type="button" onClick={() => go(i)}>
+          {h}
+        </button>
+      ))}
+    </nav>
   );
 }

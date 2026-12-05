@@ -15,7 +15,7 @@ const ok = (n, c) => {
 await p.goto(url + '#/roadmap');
 await p.waitForSelector('.card');
 ok('sample roadmap loads in the page', (await p.$$('.card')).length > 10);
-ok('sandbox banner shown', (await p.textContent('.demo-bar')).includes('except the AI'));
+ok('sandbox banner shown', (await p.textContent('.demo-bar')).includes('AI and Jira are off'));
 await p.click('.ct:has-text("Certificate authority integration")');
 await p.waitForSelector('.drawer');
 await p.fill('#cd-title', 'Certificate authority integration v2');

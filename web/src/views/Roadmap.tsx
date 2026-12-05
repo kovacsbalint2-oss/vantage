@@ -235,6 +235,7 @@ function CardTile({ c, lane }: { c: Card; lane: string | null }) {
   return (
     <article
       className={`card k-${c.kind} s-${c.status}`}
+      data-id={c.id}
       draggable={a.canWrite}
       onDragStart={e => {
         e.dataTransfer.setData('text/vantage-card', c.id);

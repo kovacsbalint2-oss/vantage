@@ -119,9 +119,14 @@ function useAppState() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) {
+      const typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable;
+      const modal = !!document.querySelector('.modal');
+      if (((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) && !modal) {
         e.preventDefault();
         openModal(close => <Search onPick={close} />, true);
+      } else if (e.key === 'n' && !typing && !modal && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        document.getElementById('new-item')?.click();
       }
     };
     window.addEventListener('keydown', k);
@@ -245,6 +250,7 @@ function TopBar({ state }: { state: AppState }) {
       </button>
       {a.canWrite && view === 'roadmap' && (
         <button
+          id="new-item"
           type="button"
           className="btn sm pri"
           onClick={async () => {
@@ -269,7 +275,7 @@ function TopBar({ state }: { state: AppState }) {
             if (r) openCard(r.id, true);
           }}
         >
-          + New item
+          + New item <kbd>N</kbd>
         </button>
       )}
     </header>
@@ -303,10 +309,37 @@ function NavLabel({ icon: Icon, label, n }: { icon?: LucideIcon; label: string; 
   );
 }
 
+function AdminLinks({ state }: { state: AppState }) {
+  const { a, view } = state;
+  return (
+    <>
+      {a.me.role === 'admin' && (
+        <li>
+          <a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>
+            <NavLabel icon={ICONS.admin} label="Admin" />
+          </a>
+        </li>
+      )}
+      <li>
+        {a.me.auth === 'accounts' || a.me.role === 'admin' ? (
+          <button type="button" className="linkish" onClick={() => api.logout()}>
+            <NavLabel icon={LogOut} label={a.me.auth === 'accounts' ? 'Sign out' : 'Log out'} />
+          </button>
+        ) : (
+          <button type="button" className="linkish" onClick={adminLogin}>
+            <NavLabel icon={LogIn} label="Admin login" />
+          </button>
+        )}
+      </li>
+    </>
+  );
+}
+
 function SideNav({ state }: { state: AppState }) {
   const { a, view, menu, pending, nav } = state;
   return (
     <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
+      <p className="grp">Plan</p>
       <ul>
         {nav.map(([v, l, n]) => (
           <li key={v}>
@@ -316,40 +349,26 @@ function SideNav({ state }: { state: AppState }) {
           </li>
         ))}
       </ul>
-      <ul className="sec">
-        {(['proposals', 'log', 'trash', 'skills', 'news', 'help'] as View[]).map(v => (
+      <p className="grp">Track</p>
+      <ul>
+        {(['proposals', 'log', 'trash'] as View[]).map(v => (
           <li key={v}>
             <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
               <NavLabel icon={ICONS[v]} label={TITLES[v]} n={v === 'proposals' && pending > 0 ? pending : null} />
             </a>
           </li>
         ))}
-        {a.me.role === 'admin' && (
-          <li>
-            <a href="#/admin" aria-current={view === 'admin' ? 'page' : undefined}>
-              <NavLabel icon={ICONS.admin} label="Admin" />
+      </ul>
+      <p className="grp">Workspace</p>
+      <ul className="sec">
+        {(['skills', 'news', 'help'] as View[]).map(v => (
+          <li key={v}>
+            <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
+              <NavLabel icon={ICONS[v]} label={TITLES[v]} />
             </a>
           </li>
-        )}
-        {a.me.auth === 'accounts' ? (
-          <li>
-            <button type="button" className="linkish" onClick={() => api.logout()}>
-              <NavLabel icon={LogOut} label="Sign out" />
-            </button>
-          </li>
-        ) : a.me.role === 'admin' ? (
-          <li>
-            <button type="button" className="linkish" onClick={() => api.logout()}>
-              <NavLabel icon={LogOut} label="Log out" />
-            </button>
-          </li>
-        ) : (
-          <li>
-            <button type="button" className="linkish" onClick={adminLogin}>
-              <NavLabel icon={LogIn} label="Admin login" />
-            </button>
-          </li>
-        )}
+        ))}
+        <AdminLinks state={state} />
       </ul>
       <p className="ver">Vantage v{a.me.version}</p>
     </nav>

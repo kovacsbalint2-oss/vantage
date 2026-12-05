@@ -4,8 +4,13 @@ All notable changes to Vantage. The format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Changed
+
+- Workspace look for daily use: calm surfaces and hairlines, one status colour system, grouped navigation, denser roadmap, docked item drawer with section jumps that keeps the roadmap visible on wide screens. See docs/usability-2026-12.md.
+
 ### Added
 
+- Shortcuts: `⌘K`/`Ctrl+K` search, `N` new item.
 - Browser sandbox (`npm run build:demo -w web`): the whole app on sample data, with the server running in the page; AI and Jira off.
 
 ## [0.1.0] — 2026-12-03
