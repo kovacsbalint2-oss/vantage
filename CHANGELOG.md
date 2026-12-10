@@ -10,6 +10,8 @@ All notable changes to Vantage. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
+- PI goals: goals per planning interval (a roadmap quarter) with priority, key results and the roadmap items that deliver them; progress from those items, items not linked to a goal, closing with the outcome, drafting from the roadmap, Confluence/Word/PDF export. An item serves one goal per PI (enforced on the server).
+- Navigation grouped into Strategy, Program increment and Admin.
 - Shortcuts: `⌘K`/`Ctrl+K` search, `N` new item.
 - Browser sandbox (`npm run build:demo -w web`): the whole app on sample data, with the server running in the page; AI and Jira off.
 

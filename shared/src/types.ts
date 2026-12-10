@@ -335,6 +335,26 @@ export interface Moment {
   q: Quarter;
   surface: string;
 }
+/** priority of a PI goal: must have, committed, or agreed not to fit this PI */
+export type PiPriority = 'must' | 'committed' | 'out';
+export const PI_PRIORITIES: { id: PiPriority; label: string }[] = [
+  { id: 'must', label: 'Must have' },
+  { id: 'committed', label: 'Committed' },
+  { id: 'out', label: 'Doesn’t fit' },
+];
+/** one goal of a planning interval (PI = a roadmap quarter): what we want to reach, how we measure it, which items deliver it */
+export interface PiGoal extends Rec {
+  pi: Quarter;
+  order: number;
+  title: string;
+  context: string;
+  priority: PiPriority;
+  krs: string[];
+  caps: string[];
+  goal: string;
+  deps: string;
+  closed?: { outcome: 'success' | 'failed'; note: string; at: string; by: string };
+}
 export const COLLECTIONS = [
   'cards',
   'lanes',
@@ -345,6 +365,7 @@ export const COLLECTIONS = [
   'graph',
   'skills',
   'piscopes',
+  'pigoals',
   'extdeps',
   'settings',
 ] as const;
@@ -362,6 +383,7 @@ export interface CollectionTypes {
   graph: Graph;
   skills: Skill;
   piscopes: PiScope;
+  pigoals: PiGoal;
   extdeps: ExtDep;
   settings: Setting;
 }

@@ -11,6 +11,7 @@ import type {
   Me,
   Patch,
   PiScope,
+  PiGoal,
   Proposal,
   Rec,
   Skill,
@@ -29,6 +30,7 @@ export interface Data {
   graph: Map<string, Graph>;
   skills: Map<string, Skill>;
   piscopes: Map<string, PiScope>;
+  pigoals: Map<string, PiGoal>;
   extdeps: Map<string, ExtDep>;
   settings: Map<string, Rec & Record<string, unknown>>;
 }
@@ -56,6 +58,7 @@ export class Client {
     graph: new Map(),
     skills: new Map(),
     piscopes: new Map(),
+    pigoals: new Map(),
     extdeps: new Map(),
     settings: new Map(),
   };

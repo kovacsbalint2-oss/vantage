@@ -189,6 +189,62 @@ export function seed(store: Store) {
   seedDecisions(store, by, Q);
   seedExternal(store, by, Q);
   seedGraph(store, by);
+  seedPiGoals(store, by, Q);
+}
+
+/** PI goals: the current PI in progress, the previous one closed, the next one partly planned */
+function seedPiGoals(store: Store, by: string, Q: (k: number) => string) {
+  const goal = (pi: string, order: number, title: string, rest: Record<string, unknown>) =>
+    store.create(
+      'pigoals',
+      { pi, order, title, context: '', priority: 'committed', krs: [], caps: [], goal: '', deps: '', ...rest },
+      by,
+    );
+  goal(Q(-1), 1, 'Availability data from every partner network', {
+    priority: 'must',
+    context: 'Partner networks send charger status so the map shows what is free.',
+    krs: ['Status feed live for all 4 partner networks'],
+    goal: 'G1',
+    closed: { outcome: 'success', note: 'All four feeds live two weeks before the end of the PI.', at: '', by },
+  });
+  goal(Q(-1), 2, 'Fleet pilot contract signed', {
+    context: 'A first fleet customer agrees to pilot the fleet portal.',
+    krs: ['Signed pilot contract with one fleet of 50+ cars'],
+    goal: 'G2',
+    closed: {
+      outcome: 'failed',
+      note: 'The pilot customer moved its decision to next quarter; the portal work continues as planned.',
+      at: '',
+      by,
+    },
+  });
+  goal(Q(0), 1, 'Plug & Charge beta at our own chargers', {
+    priority: 'must',
+    context: 'Compatible cars start charging by plugging in at our chargers in three cities.',
+    krs: ['1,000 sessions started by plugging in, without manual help', 'Contract certificates for 3 car brands'],
+    caps: ['c02', 'c03'],
+    goal: 'G1',
+    deps: 'Decision: which certificate authority we contract',
+  });
+  goal(Q(0), 2, 'Drivers see where they can charge', {
+    context: 'The map shows live availability for public chargers.',
+    krs: ['Availability shown for 95% of public chargers'],
+    caps: ['c01'],
+    goal: 'G1',
+  });
+  goal(Q(0), 3, 'Prices ready for smart charging', {
+    context: 'Day-ahead prices reach the platform so charging can follow cheap hours next PI.',
+    krs: ['Day-ahead prices in the platform every day by 14:00'],
+    caps: ['c11'],
+    goal: 'G3',
+  });
+  goal(Q(1), 1, 'First fleet live on the portal', {
+    priority: 'must',
+    context: 'One fleet manages its drivers, cards and limits in the portal.',
+    krs: ['One fleet with 50+ drivers onboarded', 'Spending limits used by the fleet manager'],
+    caps: ['c07', 'c08'],
+    goal: 'G2',
+  });
 }
 
 /** lanes and the strategy with three goals */

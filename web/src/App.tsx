@@ -9,6 +9,7 @@ import {
   CircleHelp,
   Compass,
   History,
+  Flag,
   Inbox,
   Lightbulb,
   LogIn,
@@ -34,6 +35,7 @@ import { ProposalsView } from './views/Proposals';
 import { Search } from './views/Search';
 import { HelpView, WhatsNewView } from './views/About';
 import { PiScopeView } from './views/PiScope';
+import { PiGoalsView } from './views/PiGoals';
 import { SkillsView } from './views/AiGuidelines';
 
 const VIEWS = {
@@ -43,6 +45,7 @@ const VIEWS = {
   concepts: ConceptsView,
   dependencies: DependenciesView,
   proposals: ProposalsView,
+  pigoals: PiGoalsView,
   pi: PiScopeView,
   skills: SkillsView,
   news: WhatsNewView,
@@ -63,6 +66,7 @@ const TITLES: Record<View, string> = {
   concepts: 'Concepts',
   dependencies: 'Dependencies',
   proposals: 'Proposals',
+  pigoals: 'PI goals',
   pi: 'PI input scope',
   skills: 'AI guidelines',
   news: 'What’s new',
@@ -144,7 +148,6 @@ function useAppState() {
     ['decisions', 'Decisions', open],
     ['concepts', 'Concepts', a.data.concepts.size],
     ['dependencies', 'Dependencies', null],
-    ['pi', 'PI input scope', null],
   ];
   return { a, view, menu, setMenu, theme, setTheme, V, pending, nav };
 }
@@ -290,6 +293,7 @@ const ICONS: Partial<Record<View, LucideIcon>> = {
   decisions: Scale,
   concepts: Lightbulb,
   dependencies: Network,
+  pigoals: Flag,
   pi: Target,
   proposals: Inbox,
   log: History,
@@ -339,7 +343,7 @@ function SideNav({ state }: { state: AppState }) {
   const { a, view, menu, pending, nav } = state;
   return (
     <nav className={`side${menu ? ' open' : ''}`} aria-label="Main">
-      <p className="grp">Plan</p>
+      <p className="grp">Strategy</p>
       <ul>
         {nav.map(([v, l, n]) => (
           <li key={v}>
@@ -349,22 +353,22 @@ function SideNav({ state }: { state: AppState }) {
           </li>
         ))}
       </ul>
-      <p className="grp">Track</p>
+      <p className="grp">Program increment</p>
       <ul>
-        {(['proposals', 'log', 'trash'] as View[]).map(v => (
+        {(['pigoals', 'pi'] as View[]).map(v => (
           <li key={v}>
             <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
-              <NavLabel icon={ICONS[v]} label={TITLES[v]} n={v === 'proposals' && pending > 0 ? pending : null} />
+              <NavLabel icon={ICONS[v]} label={TITLES[v]} />
             </a>
           </li>
         ))}
       </ul>
-      <p className="grp">Workspace</p>
+      <p className="grp">Admin</p>
       <ul className="sec">
-        {(['skills', 'news', 'help'] as View[]).map(v => (
+        {(['proposals', 'log', 'trash', 'news', 'help', 'skills'] as View[]).map(v => (
           <li key={v}>
             <a href={`#/${v}`} aria-current={view === v ? 'page' : undefined}>
-              <NavLabel icon={ICONS[v]} label={TITLES[v]} />
+              <NavLabel icon={ICONS[v]} label={TITLES[v]} n={v === 'proposals' && pending > 0 ? pending : null} />
             </a>
           </li>
         ))}

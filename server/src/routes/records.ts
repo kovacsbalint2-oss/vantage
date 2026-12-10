@@ -1,6 +1,7 @@
 import { type Collection, type Patch } from '@vantage/shared';
 import { WriteError } from '../store.js';
 import type { Ctx } from './context.js';
+import { checkPiGoal } from '../pigoals.js';
 
 /** Records: data, change feed, create/update/batch/delete, log, trash, versions. */
 export function registerRecords(ctx: Ctx) {
@@ -17,12 +18,14 @@ export function registerRecords(ctx: Ctx) {
     if (!isCol(col)) throw new WriteError(404, 'unknown collection');
     const by = writer(r);
     const b = r.body as { data: Record<string, unknown>; reason?: string; id?: string };
+    if (col === 'pigoals') checkPiGoal(store, undefined, b.data || {});
     return store.create(col, b.data || {}, by, b.reason, b.id);
   });
   app.patch('/api/:col/:id', async r => {
     const { col, id } = r.params as { col: string; id: string };
     if (!isCol(col)) throw new WriteError(404, 'unknown collection');
     const by = writer(r);
+    if (col === 'pigoals') checkPiGoal(store, id, (r.body as Patch).set || {});
     return store.update(col, id, r.body as Patch, by);
   });
   app.post('/api/batch', async r => {
