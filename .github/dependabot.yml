@@ -18,3 +18,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # stay on even-numbered (LTS) Node majors; a move to the next LTS is a deliberate change
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
