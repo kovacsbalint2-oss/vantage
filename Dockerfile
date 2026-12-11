@@ -18,7 +18,7 @@ COPY --from=build /app/server/package.json server/
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/package.json web/
 COPY --from=build /app/web/dist web/dist
-RUN npm ci --omit=dev --workspace server --include-workspace-root=false && chown -R node /app
+RUN npm ci --omit=dev --workspace server --include-workspace-root=false && mkdir -p /data && chown -R node /app /data
 USER node
 VOLUME /data
 EXPOSE 8080

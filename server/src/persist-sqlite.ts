@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, copyFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, copyFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { LogEntry, TrashItem } from '@vantage/shared';
@@ -15,6 +15,7 @@ export class SqlitePersistence implements Persistence {
   readonly file: string;
   private db: DatabaseSync;
   constructor(private dir: string) {
+    mkdirSync(dir, { recursive: true });
     this.file = path.join(dir, 'vantage.db');
     this.db = new DatabaseSync(this.file);
     this.db.exec(`

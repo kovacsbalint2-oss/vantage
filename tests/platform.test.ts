@@ -202,3 +202,13 @@ describe('links stay consistent on write', () => {
     await s.close();
   });
 });
+
+describe('first start', () => {
+  it('creates the data directory when it does not exist yet', async () => {
+    const fresh = path.join(dir, 'a', 'b');
+    const s = new Store(fresh, { persistence: new SqlitePersistence(fresh) });
+    s.create('cards', card, 'T');
+    await s.close();
+    expect(existsSync(path.join(fresh, 'vantage.db'))).toBe(true);
+  });
+});
