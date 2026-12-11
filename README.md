@@ -69,6 +69,20 @@ AI runs on the server only, for admins. Every answer is a proposal a person revi
 
 Tested with the mock provider and a fake Jira server only; check a real model and a real Jira project before relying on them.
 
+## Operations
+
+| Variable | Meaning |
+| --- | --- |
+| `STORAGE` | `sqlite` (default; `DATA_DIR/vantage.db`, Node's built-in SQLite) or `json` (one `data.json`, for small setups). A `data.json` from an older version is imported on first start and kept as `data.json.imported`. |
+| `SNAPSHOT_KEEP` | daily snapshots kept (default 30); other kinds keep their 20 newest |
+| `BACKUP_COPY_DIR` | a second volume that receives a copy of every snapshot |
+| `LOG_LEVEL` | `info` (default), `debug`, `warn`, `error`; JSON logs on stdout, cookies and names redacted |
+| `METRICS_TOKEN` | enables `GET /metrics` (Prometheus) with `Authorization: Bearer <token>` |
+
+- `GET /healthz` — the process answers. `GET /readyz` — the data is loaded and the last write reached the disk (503 otherwise); the container's `HEALTHCHECK` uses it.
+- The API is described in OpenAPI 3.1 at `/api/openapi.json` ([`docs/openapi.json`](docs/openapi.json)), generated from the same schemas the server enforces.
+- How it fits together, and why: [`ARCHITECTURE.md`](ARCHITECTURE.md) and the decision records in [`docs/adr`](docs/adr).
+
 ## Roles
 
 | Role | Who | Can |
@@ -81,11 +95,13 @@ The server checks every write; hiding a button is never the only protection.
 
 ## Data
 
-- `DATA_DIR/data.json`, written atomically; `DATA_DIR/snapshots/` holds a daily snapshot, manual ones and one before every restore.
+- `DATA_DIR/vantage.db` (SQLite, WAL): each change is one transaction over the rows it touched, with the full log and a durable change feed. `DATA_DIR/snapshots/` holds gzip-compressed snapshots twice a day, manual ones, and one before every restore, import and migration; each is read back after writing.
+- Every record is checked against its schema (`shared/src/schema.ts`) on write, restore and import. The data carries a schema version; numbered migrations (`server/src/migrations.ts`) bring older data forward and keep a copy of what was there.
+- Writes that belong together (a delete with its links, a split, a move with its dependents) are one transaction: all succeed or none does. Links between records are kept consistent on write (`server/src/links.ts`).
 - Every write is versioned. Two people changing different fields of the same record are merged; the same field changed differently asks which value stays.
 - Every change is logged with author, time, changed fields (from → to) and reason. A quarter change needs a reason and shows the impact on dependent items and paired marketable moments first.
 - Deleted records go to the trash and can be restored.
-- Clients poll a change feed every few seconds, so everyone sees the others’ changes.
+- Clients receive every change as it happens (server-sent events), and fall back to polling when the stream drops.
 - Concepts and the strategy keep their earlier versions; restoring one creates a new version.
 - A deliverable’s period is computed from the capabilities bound to it; it cannot be typed over.
 - A decision is needed by the end of the quarter before delivery starts (the earliest unfinished item linked to it or its concept); a fixed latest date overrides this. Lateness and priority are computed by rules (`shared/src/rules.ts`, tested).
@@ -95,6 +111,8 @@ The server checks every write; hiding a button is never the only protection.
 
 ```bash
 npm test                                   # unit and API tests (vitest)
+npm run e2e                                # every browser suite against fresh servers, then the sandbox (build first)
+npm run openapi                            # rewrite docs/openapi.json after an API or schema change
 node tests/e2e/smoke.mjs http://localhost:8080   # browser smoke test (needs playwright)
 node tests/e2e/phase2.mjs http://localhost:8080  # concepts, decisions, proposals, map (fresh sample data, ADMIN_PASSWORD=test)
 node tests/e2e/phase3.mjs http://localhost:8080  # AI features, PI scope, guidelines, admin tools (also AI_PROVIDER=mock)

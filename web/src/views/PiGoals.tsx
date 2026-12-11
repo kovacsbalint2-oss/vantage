@@ -13,6 +13,7 @@ import {
   qNow,
   unassignedItems,
   type Card,
+  type Pi,
   type PiGoal,
   type PiObjective,
   type PiPriority,
@@ -30,7 +31,13 @@ import { openCard } from './CardDrawer';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ENDS = [31, 30, 30, 31];
-function piDates(pi: string) {
+const fmt = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+};
+/** the PI's dates: its own record when the PI does not follow the calendar quarter, else the quarter */
+function piDates(pi: string, own?: Pi) {
+  if (own) return `${own.name ? `${own.name} · ` : ''}${fmt(own.start)} – ${fmt(own.end)}`;
   const y = `20${pi.slice(0, 2)}`,
     n = +pi[3] - 1;
   return `${MONTHS[n * 3]} 1 – ${MONTHS[n * 3 + 2]} ${ENDS[n]}, ${y}`;
@@ -77,6 +84,8 @@ function usePiGoals() {
     free: unassignedItems(all, cards.values(), pi),
     twice: doubleClaimed(all),
     scope: a.data.piscopes.get(`pi-${pi}`),
+    own: a.data.pis.get(pi),
+    admin: a.me.role === 'admin',
   };
 }
 type S = ReturnType<typeof usePiGoals>;
@@ -90,8 +99,13 @@ export function PiGoalsView() {
         <PiPicker s={s} />
       </div>
       <p className="hint">
-        {qLabel(s.pi)} · {piDates(s.pi)} — what this planning interval must achieve, how we measure it, and which
-        roadmap items deliver it.
+        {qLabel(s.pi)} · {piDates(s.pi, s.own)} — what this planning interval must achieve, how we measure it, and which
+        roadmap items deliver it.{' '}
+        {s.admin && (
+          <button type="button" className="linkish" onClick={() => editPiDates(s)}>
+            {s.own ? 'Change dates' : 'Set dates'}
+          </button>
+        )}
       </p>
       <PiActions s={s} />
       <PiSummary s={s} />
@@ -135,7 +149,7 @@ function PiPicker({ s }: { s: S }) {
 
 /* ---------- toolbar: exports, new goal, draft from the roadmap ---------- */
 function PiActions({ s }: { s: S }) {
-  const html = () => goalsHtml(s.pi, s.all, s.cards);
+  const html = () => goalsHtml(s.pi, s.all, s.cards, s.own);
   const title = `PI ${qLabel(s.pi)} goals`;
   return (
     <div className="vrow pg-actions">
@@ -475,6 +489,69 @@ function GoalMenu({ s, g, n }: { s: S; g: PiGoal; n: number }) {
   );
 }
 
+/* ---------- PI dates (admin): a PI may start and end off the calendar quarter ---------- */
+async function editPiDates(s: S) {
+  const v = await openModal<{ start: string; end: string; name: string } | null>(close => (
+    <PiDatesForm s={s} close={close} />
+  ));
+  if (v === undefined) return;
+  if (v === null) {
+    if (s.own) await attempt(() => api.remove('pis', s.pi, 'PI dates reset to the calendar quarter'), 'Reset.');
+    return;
+  }
+  if (s.own) await attempt(() => api.patch<Pi>('pis', s.pi, v, 'PI dates changed'), 'Saved.');
+  else await attempt(() => api.create<Pi>('pis', v, 'PI dates set', s.pi), 'Saved.');
+}
+
+function PiDatesForm({ s, close }: { s: S; close: (v?: { start: string; end: string; name: string } | null) => void }) {
+  const n = +s.pi[3] - 1,
+    y = `20${s.pi.slice(0, 2)}`;
+  const [start, setStart] = useState(s.own?.start || `${y}-${String(n * 3 + 1).padStart(2, '0')}-01`);
+  const [end, setEnd] = useState(s.own?.end || `${y}-${String(n * 3 + 3).padStart(2, '0')}-${ENDS[n]}`);
+  const [name, setName] = useState(s.own?.name || '');
+  return (
+    <form
+      className="pg-form"
+      onSubmit={e => {
+        e.preventDefault();
+        if (end >= start) close({ start, end, name: name.trim() });
+      }}
+    >
+      <h2>Dates of {qLabel(s.pi)}</h2>
+      <p className="hint">
+        Roadmap items still plan by quarter; these dates show when this PI actually runs. Everyone sees the change.
+      </p>
+      <div className="row">
+        <label className="field">
+          <span className="flab">Starts</span>
+          <input type="date" value={start} required onChange={e => setStart(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="flab">Ends</span>
+          <input type="date" value={end} min={start} required onChange={e => setEnd(e.target.value)} />
+        </label>
+      </div>
+      <label className="field">
+        <span className="flab">Name (optional, e.g. PI 27.1)</span>
+        <input value={name} onChange={e => setName(e.target.value)} />
+      </label>
+      <div className="vrow end">
+        {s.own && (
+          <button type="button" className="btn ghost" onClick={() => close(null)}>
+            Use the calendar quarter
+          </button>
+        )}
+        <button type="button" className="btn ghost" onClick={() => close()}>
+          Cancel
+        </button>
+        <button type="submit" className="btn pri">
+          Save dates
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /* ---------- dialogs ---------- */
 type GoalDraft = Pick<PiGoal, 'title' | 'context' | 'priority' | 'krs' | 'caps' | 'goal' | 'deps'>;
 
@@ -749,7 +826,7 @@ function DraftPreview({ drafts, close, s }: { drafts: PiObjective[]; close: (v?:
 }
 
 /* ---------- export ---------- */
-function goalsHtml(pi: string, goals: PiGoal[], cards: Map<string, Card>) {
+function goalsHtml(pi: string, goals: PiGoal[], cards: Map<string, Card>, own?: Pi) {
   const row = (g: PiGoal, i: number) => {
     const items = g.caps
       .map(id => cards.get(id))
@@ -761,5 +838,5 @@ function goalsHtml(pi: string, goals: PiGoal[], cards: Map<string, Card>) {
       : 'Open';
     return `<tr><td>${i + 1}</td><td><b>${escapeHtml(g.title)}</b><br>${escapeHtml(g.context)}</td><td><ul>${g.krs.map(k => `<li>${escapeHtml(k)}</li>`).join('')}</ul></td><td><ul>${items}</ul></td><td>${escapeHtml(prioLabel(g.priority))}</td><td>${escapeHtml(g.deps)}</td><td>${out}</td></tr>`;
   };
-  return `<h1>PI ${escapeHtml(qLabel(pi))} — goals</h1><p>${escapeHtml(piDates(pi))}</p><table border="1" cellpadding="6" style="border-collapse:collapse"><thead><tr><th>#</th><th>Goal</th><th>Key results</th><th>Roadmap items</th><th>Priority</th><th>Dependencies</th><th>Outcome</th></tr></thead><tbody>${goals.map(row).join('')}</tbody></table>`;
+  return `<h1>PI ${escapeHtml(qLabel(pi))} — goals</h1><p>${escapeHtml(piDates(pi, own))}</p><table border="1" cellpadding="6" style="border-collapse:collapse"><thead><tr><th>#</th><th>Goal</th><th>Key results</th><th>Roadmap items</th><th>Priority</th><th>Dependencies</th><th>Outcome</th></tr></thead><tbody>${goals.map(row).join('')}</tbody></table>`;
 }

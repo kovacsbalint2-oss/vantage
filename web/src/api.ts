@@ -12,6 +12,7 @@ import type {
   Patch,
   PiScope,
   PiGoal,
+  Pi,
   Proposal,
   Rec,
   Skill,
@@ -31,6 +32,7 @@ export interface Data {
   skills: Map<string, Skill>;
   piscopes: Map<string, PiScope>;
   pigoals: Map<string, PiGoal>;
+  pis: Map<string, Pi>;
   extdeps: Map<string, ExtDep>;
   settings: Map<string, Rec & Record<string, unknown>>;
 }
@@ -70,6 +72,7 @@ export class Client {
     skills: new Map(),
     piscopes: new Map(),
     pigoals: new Map(),
+    pis: new Map(),
     extdeps: new Map(),
     settings: new Map(),
   };
@@ -241,8 +244,8 @@ export class Client {
     this.emit();
     return rec;
   }
-  async create<T extends Rec>(col: Collection, data: Partial<T>, reason?: string): Promise<T> {
-    const rec = await this.req<T>('POST', `/api/${col}`, { data, reason });
+  async create<T extends Rec>(col: Collection, data: Partial<T>, reason?: string, id?: string): Promise<T> {
+    const rec = await this.req<T>('POST', `/api/${col}`, { data, reason, id });
     this.put(col, rec);
     this.emit();
     return rec;
