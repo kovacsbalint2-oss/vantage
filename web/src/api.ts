@@ -36,6 +36,17 @@ export interface Data {
 }
 type Listener = () => void;
 const NAME_KEY = 'vantage-name';
+export type BatchOp =
+  | {
+      op?: 'update';
+      col: Collection;
+      id: string;
+      set: Record<string, unknown>;
+      reason?: string;
+      action?: 'move' | 'update';
+    }
+  | { op: 'create'; col: Collection; data: Record<string, unknown>; reason?: string; id?: string }
+  | { op: 'delete'; col: Collection; id: string; reason?: string };
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -155,6 +166,43 @@ export class Client {
       }
     }
   }
+  /** live updates: server-sent events, with polling as the fallback (and a slow safety net while events flow) */
+  startLive(ms = 4000) {
+    if (typeof EventSource !== 'function') return this.startPolling(ms);
+    let es: EventSource | null = null;
+    let stopPoll: (() => void) | null = null;
+    const open = () => {
+      es = new EventSource(`/api/events?since=${this.seq}`);
+      es.addEventListener('change', e => {
+        const c = JSON.parse((e as MessageEvent).data) as { seq: number; col: string; id: string; rec?: Rec };
+        if (c.seq <= this.seq) return;
+        this.put(c.col, c.rec, c.id);
+        this.seq = c.seq;
+        this.offline = false;
+        this.emit();
+      });
+      es.addEventListener('reload', () => void this.load());
+      es.onopen = () => {
+        stopPoll?.();
+        stopPoll = this.startPolling(30000);
+        if (this.offline) {
+          this.offline = false;
+          this.emit();
+        }
+      };
+      es.onerror = () => {
+        if (es?.readyState === EventSource.CLOSED) {
+          stopPoll?.();
+          stopPoll = this.startPolling(ms);
+        }
+      };
+    };
+    open();
+    return () => {
+      es?.close();
+      stopPoll?.();
+    };
+  }
   startPolling(ms = 4000) {
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') this.poll();
@@ -204,11 +252,13 @@ export class Client {
     this.put(col, undefined, id);
     this.emit();
   }
-  async batch(
-    ops: { col: Collection; id: string; set: Record<string, unknown>; reason?: string; action?: 'move' | 'update' }[],
-  ) {
+  /** several writes as one transaction on the server: all succeed, or none does.
+   *  An op is an update ({ col, id, set }), a creation ({ op: 'create', col, data }) or a deletion ({ op: 'delete', col, id }). */
+  async batch(ops: BatchOp[]) {
     const body = {
       ops: ops.map(o => {
+        if (o.op === 'create') return { op: 'create', col: o.col, data: o.data, reason: o.reason, id: o.id };
+        if (o.op === 'delete') return { op: 'delete', col: o.col, id: o.id, reason: o.reason };
         const cur = (this.data[o.col as keyof Data] as Map<string, Rec>).get(o.id) as Rec & Record<string, unknown>;
         const base: Record<string, unknown> = {};
         Object.keys(o.set).forEach(k => {
@@ -222,8 +272,8 @@ export class Client {
         };
       }),
     };
-    const recs = await this.req<Rec[]>('POST', '/api/batch', body);
-    recs.forEach((r, i) => this.put(ops[i].col, r));
+    const recs = await this.req<(Rec | null)[]>('POST', '/api/batch', body);
+    recs.forEach((r, i) => this.put(ops[i].col, r || undefined, ops[i].id));
     this.emit();
     return recs;
   }

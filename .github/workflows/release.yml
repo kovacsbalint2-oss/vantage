@@ -45,11 +45,18 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
   release:
     needs: image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Software bill of materials (CycloneDX)
+        run: npm sbom --omit=dev --sbom-format cyclonedx > vantage-sbom.cdx.json
       - name: Release notes from CHANGELOG.md
         run: |
           v="${GITHUB_REF_NAME#v}"
@@ -58,3 +65,4 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           body_path: notes.md
+          files: vantage-sbom.cdx.json

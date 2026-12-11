@@ -704,16 +704,16 @@ async function deleteCard(c: Card, dependents: Card[]) {
   ));
   if (!reason) return;
   const ok = await write(async () => {
-    if (dependents.length)
-      await api.batch(
-        dependents.map(d => ({
-          col: 'cards' as const,
-          id: d.id,
-          set: { prereqs: d.prereqs.filter(p => p !== c.id) },
-          reason: `Prerequisite “${c.title}” deleted`,
-        })),
-      );
-    await api.remove('cards', c.id, reason);
+    /* one transaction: the dependents lose the link and the item goes to the trash together */
+    await api.batch([
+      ...dependents.map(d => ({
+        col: 'cards' as const,
+        id: d.id,
+        set: { prereqs: d.prereqs.filter(p => p !== c.id) },
+        reason: `Prerequisite “${c.title}” deleted`,
+      })),
+      { op: 'delete' as const, col: 'cards' as const, id: c.id, reason },
+    ]);
     return true;
   });
   if (ok) {

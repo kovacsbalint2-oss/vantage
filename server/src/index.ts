@@ -35,7 +35,12 @@ const { app } = await build({
   authMode: env.AUTH_MODE === 'accounts' ? 'accounts' : 'open',
   adminEmail: env.ADMIN_EMAIL || '',
   jiraSyncMinutes: Number(env.JIRA_SYNC_MINUTES || 0),
+  logLevel: env.LOG_LEVEL || 'info',
+  storage: env.STORAGE === 'json' ? 'json' : 'sqlite',
+  snapshotKeep: Number(env.SNAPSHOT_KEEP || 30),
+  backupCopyDir: env.BACKUP_COPY_DIR || '',
+  metricsToken: env.METRICS_TOKEN || '',
 });
 const port = Number(env.PORT || 8080);
 await app.listen({ port, host: env.HOST || '0.0.0.0' });
-console.log(`Vantage on http://localhost:${port}`);
+app.log.info(`Vantage on http://localhost:${port}`);

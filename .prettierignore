@@ -10,3 +10,4 @@ dist-coverage
 coverage
 coverage-e2e
 dist-demo
+docs/openapi.json

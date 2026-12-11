@@ -90,7 +90,7 @@ function useAppState() {
   });
   useEffect(() => {
     api.load().catch(e => toast(`Could not load the workspace: ${e.message}`));
-    return api.startPolling();
+    return api.startLive();
   }, []);
   useEffect(() => {
     let last = location.hash;

@@ -1,5 +1,7 @@
 import { install } from './backend';
 install();
+/* no server to stream events from: the app polls the in-page backend instead */
+(window as { EventSource?: unknown }).EventSource = undefined;
 try {
   if (!localStorage.getItem('vantage-name')) localStorage.setItem('vantage-name', 'Visitor');
 } catch {

@@ -1,8 +1,10 @@
 /* Browser demo: the real server routes and store run inside the page. fetch('/api/…') is answered here, nothing leaves the browser.
    AI and Jira are off; the visitor is an admin so every screen can be tried. Reloading the page starts again from the sample. */
 import { COLLECTIONS, type Collection } from '@vantage/shared';
+import { checkRecord } from '@vantage/shared/schema';
 import { Store, WriteError } from '../../../server/src/store';
 import { seed } from '../../../server/src/seed';
+import { reconcileLinks } from '../../../server/src/links';
 import { ensureSkills } from '../../../server/src/ai';
 import { VERSION } from '../../../server/src/version';
 import { registerPlanning } from '../../../server/src/routes/planning';
@@ -83,7 +85,7 @@ function match(method: string, path: string) {
   return best;
 }
 
-const store = new Store('/demo');
+const store = new Store('/demo', { validate: checkRecord, afterWrite: reconcileLinks });
 seed(store);
 ensureSkills(store);
 const NAME = 'Visitor';

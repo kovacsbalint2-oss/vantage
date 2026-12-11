@@ -14,7 +14,9 @@ export const renameSync = (a: string, b: string) => {
   files.set(norm(b), readFileSync(a));
   files.delete(norm(a));
 };
+export const copyFileSync = (a: string, b: string) => writeFileSync(b, readFileSync(a));
 export const promises = {
+  copyFile: async (a: string, b: string) => copyFileSync(a, b),
   writeFile: async (p: string, d: string) => writeFileSync(p, d),
   readFile: async (p: string) => readFileSync(p),
   rename: async (a: string, b: string) => renameSync(a, b),
@@ -23,4 +25,4 @@ export const promises = {
   unlink: async (p: string) => void files.delete(norm(p)),
   mkdir: async (p: string) => mkdirSync(p),
 };
-export default { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, promises };
+export default { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, copyFileSync, promises };

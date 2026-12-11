@@ -434,10 +434,18 @@ function GoalMenu({ s, g, n }: { s: S; g: PiGoal; n: number }) {
   const swap = (d: number) => {
     const o = neighbour(d);
     if (!o) return;
-    attempt(async () => {
-      await api.patch<PiGoal>('pigoals', g.id, { order: o.order });
-      await api.patch<PiGoal>('pigoals', o.id, { order: g.order === o.order ? g.order + d : g.order });
-    });
+    /* one transaction, so a failed half never leaves two goals with the same place */
+    attempt(() =>
+      api.batch([
+        { col: 'pigoals', id: g.id, set: { order: o.order }, reason: 'PI goal moved' },
+        {
+          col: 'pigoals',
+          id: o.id,
+          set: { order: g.order === o.order ? g.order + d : g.order },
+          reason: 'PI goal moved',
+        },
+      ]),
+    );
   };
   return (
     <div className="pg-menu">

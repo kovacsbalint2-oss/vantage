@@ -6,6 +6,9 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { COLLECTIONS, type Collection, type Me, type Role } from '@vantage/shared';
 import { Store, WriteError } from './store.js';
+import { SqlitePersistence } from './persist-sqlite.js';
+import { reconcileLinks } from './links.js';
+import { checkRecord } from '@vantage/shared/schema';
 import { roleOf } from './auth.js';
 import { Users } from './users.js';
 import { seed } from './seed.js';
@@ -20,6 +23,7 @@ import { registerAccounts } from './routes/accounts.js';
 import { registerRecords } from './routes/records.js';
 import { registerProposals } from './routes/proposals.js';
 import { registerAdmin } from './routes/admin.js';
+import { BODY_LIMIT, registerHttpBasics } from './http.js';
 
 export { VERSION } from './version.js';
 import { VERSION } from './version.js';
@@ -33,6 +37,16 @@ export interface Cfg extends AuthCfg {
   jiraSyncMinutes?: number;
   authMode?: 'open' | 'accounts';
   adminEmail?: string;
+  /** pino log level; unset = no request log (tests) */
+  logLevel?: string;
+  /** sqlite (default) or json (one file, for small setups) */
+  storage?: 'sqlite' | 'json';
+  /** daily snapshots kept */
+  snapshotKeep?: number;
+  /** a second volume that receives a copy of every snapshot */
+  backupCopyDir?: string;
+  /** bearer token for /metrics; unset = /metrics is off */
+  metricsToken?: string;
 }
 
 /** who is asking and what they may do: from the session (accounts mode) or the admin cookie and the name header (open mode) */
@@ -65,24 +79,38 @@ function requestAuth(cfg: Cfg) {
   return { accounts, users, userOf, role, who, writer };
 }
 
-/** a running server's housekeeping: a snapshot per day */
+/** a running server's housekeeping: a snapshot twice a day */
 function startDailySnapshots(store: Store) {
-  const daily = setInterval(() => {
-    store.dailySnapshot().catch(() => {});
-  }, 3600e3);
+  const run = () => store.dailySnapshot().catch(e => console.error('[vantage] snapshot failed:', e));
+  const daily = setInterval(run, 3600e3);
   daily.unref();
-  store.dailySnapshot().catch(() => {});
+  run();
   return () => clearInterval(daily);
 }
 
 export async function build(cfg: Cfg) {
-  const store = new Store(cfg.dataDir);
+  const store = new Store(cfg.dataDir, {
+    persistence: cfg.storage === 'json' ? undefined : new SqlitePersistence(cfg.dataDir),
+    validate: checkRecord,
+    keepDaily: cfg.snapshotKeep,
+    copyDir: cfg.backupCopyDir,
+    afterWrite: reconcileLinks,
+  });
   if (store.isEmpty() && cfg.seed === 'sample') seed(store);
   ensureSkills(store);
   const ai: AiCfg = cfg.ai || { provider: 'off', key: '', model: '', baseUrl: '' };
   const jc: JiraCfg = cfg.jira || { base: '', email: '', token: '', project: '', issueType: 'Epic' };
-  const app = Fastify({ logger: false, bodyLimit: 20 * 1024 * 1024 });
+  const app = Fastify({
+    bodyLimit: BODY_LIMIT,
+    logger: cfg.logLevel
+      ? {
+          level: cfg.logLevel,
+          redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-vantage-name"]'],
+        }
+      : false,
+  });
   await app.register(cookie);
+  await registerHttpBasics(app, store, cfg.metricsToken);
   const { accounts, users, userOf, role, who, writer } = requestAuth(cfg);
   /* accounts mode: nothing but sign-in is reachable without a session */
   if (accounts)
@@ -97,6 +125,7 @@ export async function build(cfg: Cfg) {
     if (e instanceof WriteError)
       return rep.code(e.status).send({ error: e.message, conflicts: e.conflicts, current: e.current });
     const st = (e as { statusCode?: number }).statusCode;
+    if (!st || st >= 500) _r.log.error(e);
     return rep.code(st && st < 500 ? st : 500).send({ error: st && st < 500 ? e.message : 'Server error' });
   });
 
@@ -132,7 +161,7 @@ export async function build(cfg: Cfg) {
   const stopDaily = startDailySnapshots(store);
   app.addHook('onClose', async () => {
     stopDaily();
-    await store.settle();
+    await store.close();
   });
   return { app, store };
 }

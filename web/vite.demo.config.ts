@@ -7,7 +7,14 @@ const shim = (n: string) => fileURLToPath(new URL(`./src/demo/shims/${n}.ts`, im
 export default defineConfig({
   base: './',
   plugins: [react()],
-  resolve: { alias: { 'node:fs': shim('fs'), 'node:path': shim('path'), 'node:crypto': shim('crypto') } },
+  resolve: {
+    alias: {
+      'node:fs': shim('fs'),
+      'node:path': shim('path'),
+      'node:crypto': shim('crypto'),
+      'node:zlib': shim('zlib'),
+    },
+  },
   build: {
     assetsInlineLimit: 200000,
     outDir: 'dist-demo',

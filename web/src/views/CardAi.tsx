@@ -253,36 +253,40 @@ async function split(c: Card) {
     return;
   }
   const ok = await write(async () => {
-    const made: string[] = [];
-    for (const p of res.parts) {
-      const {
-        id: _i,
-        rev: _r,
-        createdAt: _a,
-        createdBy: _b,
-        updatedAt: _u,
-        updatedBy: _w,
-        jira: _j,
-        ai: _x,
-        aiPrev: _y,
-        ...rest
-      } = c;
-      const n = await api.create<Card>(
-        'cards',
-        {
+    /* one transaction: every part is created, and the original removed, or nothing happens */
+    const {
+      id: _i,
+      rev: _r,
+      createdAt: _a,
+      createdBy: _b,
+      updatedAt: _u,
+      updatedBy: _w,
+      jira: _j,
+      ai: _x,
+      aiPrev: _y,
+      ...rest
+    } = c;
+    const made = res.parts.map(() => `c${crypto.randomUUID().slice(0, 10)}`);
+    await api.batch([
+      ...res.parts.map((p, i) => ({
+        op: 'create' as const,
+        col: 'cards' as const,
+        id: made[i],
+        reason: `✦ Split from “${c.title}”`,
+        data: {
           ...rest,
           title: p.title,
           status: 'backlog',
-          prereqs: made.length ? [made[made.length - 1]] : c.prereqs,
+          prereqs: i ? [made[i - 1]] : c.prereqs,
           spec: { ...c.spec, scope: p.scope, why: p.why || c.spec.why, ac: [] },
           ai: ['spec.scope'],
           aiPrev: { 'spec.scope': [] },
         },
-        `✦ Split from “${c.title}”`,
-      );
-      made.push(n.id);
-    }
-    if (res.del) await api.remove('cards', c.id, `Split into ${made.length} parts`);
+      })),
+      ...(res.del
+        ? [{ op: 'delete' as const, col: 'cards' as const, id: c.id, reason: `Split into ${made.length} parts` }]
+        : []),
+    ]);
     return made;
   });
   if (ok) {

@@ -355,6 +355,12 @@ export interface PiGoal extends Rec {
   deps: string;
   closed?: { outcome: 'success' | 'failed'; note: string; at: string; by: string };
 }
+/** a planning interval's dates when they differ from the calendar quarter; the record id is the quarter, e.g. 27Q1 */
+export interface Pi extends Rec {
+  start: string;
+  end: string;
+  name?: string;
+}
 export const COLLECTIONS = [
   'cards',
   'lanes',
@@ -366,6 +372,7 @@ export const COLLECTIONS = [
   'skills',
   'piscopes',
   'pigoals',
+  'pis',
   'extdeps',
   'settings',
 ] as const;
@@ -384,6 +391,7 @@ export interface CollectionTypes {
   skills: Skill;
   piscopes: PiScope;
   pigoals: PiGoal;
+  pis: Pi;
   extdeps: ExtDep;
   settings: Setting;
 }

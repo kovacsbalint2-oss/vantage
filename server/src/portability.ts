@@ -1,4 +1,6 @@
+import { checkRecord } from '@vantage/shared/schema';
 import { COLLECTIONS } from '@vantage/shared';
+import { SCHEMA_VERSION } from './migrations.js';
 /** Export format and the checks an import must pass before it may replace the workspace. */
 export const FORMAT = 'vantage-workspace';
 export interface ImportReport {
@@ -17,11 +19,20 @@ function headerErrors(raw: Obj) {
   const errors: string[] = [];
   if (raw.format !== FORMAT) errors.push(`Not a Vantage export (format must be “${FORMAT}”).`);
   if (raw.v !== 1) errors.push(`Unsupported format version ${String(raw.v)}; this server reads version 1.`);
+  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion > SCHEMA_VERSION)
+    errors.push(`The file comes from a newer Vantage (data schema ${raw.schemaVersion}); update this server first.`);
   if (!isObj(raw.cols)) errors.push('The “cols” object is missing.');
   return errors;
 }
 
 /** every collection must be known, every record an object with a matching id and a revision */
+function recordErrors(c: (typeof COLLECTIONS)[number], id: string, rec: Obj): string[] {
+  if (rec.id !== id) return [`${c}/${id}: the id inside the record differs (${String(rec.id)}).`];
+  if (typeof rec.rev !== 'number') return [`${c}/${id}: missing revision number.`];
+  const why = checkRecord(c, rec);
+  return why ? [`${c}/${id}: ${why}`] : [];
+}
+
 function readCollections(cols: Obj, errors: string[]): Cols {
   Object.keys(cols)
     .filter(c => !(COLLECTIONS as readonly string[]).includes(c))
@@ -37,8 +48,7 @@ function readCollections(cols: Obj, errors: string[]): Cols {
     for (const [id, rec] of Object.entries(col)) {
       if (!isObj(rec)) errors.push(`${c}/${id}: not an object.`);
       else {
-        if (rec.id !== id) errors.push(`${c}/${id}: the id inside the record differs (${String(rec.id)}).`);
-        if (typeof rec.rev !== 'number') errors.push(`${c}/${id}: missing revision number.`);
+        errors.push(...recordErrors(c, id, rec));
         out[c][id] = rec;
       }
     }
@@ -70,7 +80,7 @@ function linkWarnings(out: Cols) {
 }
 
 export function checkImport(raw: unknown): ImportReport & {
-  data?: { cols: Cols; log: unknown[]; trash: unknown[]; versions: Obj };
+  data?: { cols: Cols; log: unknown[]; trash: unknown[]; versions: Obj; schemaVersion: number };
 } {
   if (!isObj(raw)) return { ok: false, errors: ['The file is not a JSON object.'], warnings: [], counts: {} };
   const errors = headerErrors(raw);
@@ -83,6 +93,12 @@ export function checkImport(raw: unknown): ImportReport & {
     errors,
     warnings: linkWarnings(out),
     counts,
-    data: { cols: out, log: arr(raw.log), trash: arr(raw.trash), versions: isObj(raw.versions) ? raw.versions : {} },
+    data: {
+      cols: out,
+      log: arr(raw.log),
+      trash: arr(raw.trash),
+      versions: isObj(raw.versions) ? raw.versions : {},
+      schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 1,
+    },
   };
 }

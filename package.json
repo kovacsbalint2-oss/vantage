@@ -18,7 +18,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "coverage": "vitest run --coverage",
-    "coverage:e2e": "bash tools/e2e-coverage.sh"
+    "coverage:e2e": "bash tools/e2e-coverage.sh",
+    "e2e": "tools/e2e.sh",
+    "openapi": "UPDATE_OPENAPI=1 vitest run tests/openapi.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -27,6 +29,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^15.15.0",
     "nyc": "^17.1.0",
+    "playwright": "^1.63.0",
     "prettier": "^3.10.2",
     "typescript": "~5.9.0",
     "typescript-eslint": "^8.74.0",
@@ -34,7 +37,7 @@
     "vitest": "^3.2.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "license": "Apache-2.0",
   "repository": {

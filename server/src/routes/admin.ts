@@ -19,7 +19,7 @@ export function registerAdmin(ctx: Ctx) {
     if (role(r) !== 'admin') throw new WriteError(403, 'Admin only');
     store.logSystem(`${who(r) || 'admin'} (admin)`, 'Workspace exported', 'JSON');
     rep.header('content-disposition', `attachment; filename="vantage-${new Date().toISOString().slice(0, 10)}.json"`);
-    return { format: FORMAT, exportedAt: new Date().toISOString(), version: VERSION, ...store.dump() };
+    return { format: FORMAT, v: 1, exportedAt: new Date().toISOString(), version: VERSION, ...store.dump() };
   });
   app.post('/api/admin/import/check', async r => {
     writer(r, true);

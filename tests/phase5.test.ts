@@ -40,6 +40,7 @@ describe('workspace export and import', () => {
     const n = ctx.store.list('cards').length;
     expect(Object.keys(ex.cols.cards).length).toBe(n);
     const rep = checkImport(ex);
+    expect(rep.errors).toEqual([]);
     expect(rep.ok).toBe(true);
     expect(rep.counts.cards).toBe(n);
     expect(rep.errors).toEqual([]);
@@ -56,7 +57,22 @@ describe('workspace export and import', () => {
     const r = checkImport({
       format: 'vantage-workspace',
       v: 1,
-      cols: { cards: { a: { id: 'a', rev: 1, title: 'A', concepts: ['gone'], prereqs: [] } } },
+      cols: {
+        cards: {
+          a: {
+            ...{ id: 'a', rev: 1, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '' },
+            ...{
+              kind: 'capability',
+              title: 'A',
+              q: '27Q1',
+              lanes: [],
+              status: 'backlog',
+              concepts: ['gone'],
+              prereqs: [],
+            },
+          },
+        },
+      },
     });
     expect(r.ok).toBe(true);
     expect(r.warnings.join(' ')).toMatch(/missing concept/);
